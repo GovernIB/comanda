@@ -84,8 +84,7 @@ const usePersistentState = (
             getStorage().removeItem(storageKey);
         } catch {}
     };
-    const initialState = active ? loadInitialState() : undefined;
-    const [persistedState] = React.useState<any>(initialState);
+    const [persistedState] = React.useState<any>(active ? loadInitialState : undefined);
     return {
         persistedState,
         saveState,
