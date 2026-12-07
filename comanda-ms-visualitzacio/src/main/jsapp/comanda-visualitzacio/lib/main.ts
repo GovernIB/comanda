@@ -66,6 +66,7 @@ export { DetailField } from './components/detail/DetailField';
 export { useDetailContext } from './components/detail/DetailContext';
 
 export { Toolbar } from './components/mui/Toolbar';
+export { DataToolbar } from './components/mui/datacommon/DataToolbar';
 export { TextHighlight } from './components/mui/TextHighlight';
 export { TextAvatar, IconAvatar } from './components/mui/Avatars';
 export { CopyToClipboard } from './components/mui/CopyToClipboard';
@@ -91,6 +92,7 @@ export * as springFilterBuilder from './util/springFilterBuilder';
 export type { DialogButton } from './components/BaseAppContext';
 export type { MenuEntry } from './components/mui/Menu';
 export type { MuiDataGridProps, MuiDataGridColDef } from './components/mui/datagrid/MuiDataGrid';
+export type { DataToolbarProps, UseDataToolbarProps, DataToolbarType } from './components/mui/datacommon/DataToolbar';
 export type { MuiDataGridApi, MuiDataGridApiRef } from './components/mui/datagrid/DataGridContext';
 export type { DataGridDialogApi as MuiDataGridDialogApi } from './components/mui/datacommon/DataGridDialog';
 export type { DataFormDialogApi as MuiDataFormDialogApi } from './components/mui/datacommon/DataFormDialog';
