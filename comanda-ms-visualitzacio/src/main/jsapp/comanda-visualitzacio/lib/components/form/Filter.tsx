@@ -76,19 +76,10 @@ const usePersistentState = (
             getStorage().setItem(storageKey, JSON.stringify(state));
         } catch {}
     };
-    const clearState = () => {
-        if (!active) {
-            return;
-        }
-        try {
-            getStorage().removeItem(storageKey);
-        } catch {}
-    };
     const [persistedState] = React.useState<any>(active ? loadInitialState : undefined);
     return {
         persistedState,
         saveState,
-        clearState,
     };
 };
 
@@ -139,7 +130,7 @@ export const Filter: React.FC<FilterProps> = (props) => {
         children,
         ...otherFormProps
     } = props;
-    const { persistedState, saveState, clearState } = usePersistentState(
+    const { persistedState, saveState } = usePersistentState(
         persistentStateActive ?? false,
         persistentStateKey ?? resourceName,
         persistentStateStorage === 'local'
@@ -161,7 +152,6 @@ export const Filter: React.FC<FilterProps> = (props) => {
         }
     };
     const clear = () => {
-        clearState();
         setNextDataChangeAsUncontrolled(!buttonControlled);
         formApiRef.current?.revert(true);
     };
