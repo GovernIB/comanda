@@ -500,6 +500,7 @@ const translationEs: translationResourcesType = {
                     label: "Importar tablero",
                     title: "Importar tablero",
                     button: "Importar",
+                    entornDesti: "Entorno destino (opcional)",
                     conflictsTitle: "Conflictos",
                     success: "Tablero importado correctamente",
                     dashboardConflicts: "Ya existen elementos con estos nombres y/o su configuración no coincide con la importada. Indica qué hacer con cada uno:",
@@ -511,6 +512,9 @@ const translationEs: translationResourcesType = {
                     blockingErrorDescription: "No se puede importar el tablero de control porque contiene dependencias que no existen en la aplicación o entorno de destino.",
                     reanalyze: "Volver a analizar",
                     groups: {
+                        entorn: "Entornos",
+                        aplicacio: "Aplicaciones",
+                        entornApp: "Entornos de aplicación",
                         dashboard: "Tableros de control",
                         widget: "Widgets",
                         indicador: "Indicadores",

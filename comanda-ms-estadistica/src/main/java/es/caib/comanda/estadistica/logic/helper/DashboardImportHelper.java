@@ -109,6 +109,32 @@ public class DashboardImportHelper {
         }
     }
 
+    public void applyEntornOverride(List<DashboardExport> dashboards, String entornCodi) {
+        if (dashboards == null || dashboards.isEmpty() || entornCodi == null || entornCodi.isBlank()) {
+            return;
+        }
+        for (DashboardExport dashboard : dashboards) {
+            if (dashboard == null) {
+                continue;
+            }
+            dashboard.setEntornCodi(entornCodi);
+            if (dashboard.getItems() != null) {
+                for (DashboardItemExport item : dashboard.getItems()) {
+                    if (item != null) {
+                        item.setEntornCodi(entornCodi);
+                    }
+                }
+            }
+            if (dashboard.getIndicadors() != null) {
+                for (IndicadorExport indicador : dashboard.getIndicadors()) {
+                    if (indicador != null) {
+                        indicador.setEntornCodi(entornCodi);
+                    }
+                }
+            }
+        }
+    }
+
     public List<PlantillaExport> parsePlantillesJson(String jsonString) throws IOException {
         if (jsonString == null || jsonString.trim().isEmpty()) {
             return Collections.emptyList();

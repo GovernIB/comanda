@@ -500,6 +500,7 @@ const translationEn: translationResourcesType = {
                     label: "Import dashboard",
                     title: "Import dashboard",
                     button: "Import",
+                    entornDesti: "Target environment (optional)",
                     conflictsTitle: "Conflicts",
                     success: "Dashboard imported successfully",
                     dashboardConflicts: "Elements with these names already exist and/or their configuration does not match the imported one. Indicate what to do with each one:",
@@ -511,6 +512,9 @@ const translationEn: translationResourcesType = {
                     blockingErrorDescription: "The dashboard cannot be imported because it contains dependencies that do not exist in the target application or environment.",
                     reanalyze: "Re-analyze",
                     groups: {
+                        entorn: "Environments",
+                        aplicacio: "Applications",
+                        entornApp: "Application environments",
                         dashboard: "Dashboards",
                         widget: "Widgets",
                         indicador: "Indicators",

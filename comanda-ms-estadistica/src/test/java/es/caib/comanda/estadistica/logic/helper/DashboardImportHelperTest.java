@@ -2100,5 +2100,117 @@ class DashboardImportHelperTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getNom()).isEqualTo("Plantilla Amb Espais");
     }
+
+    // ========================================================================
+    // OVERRIDE D'ENTORN DESTÍ (applyEntornOverride)
+    // ========================================================================
+
+    @Test
+    @DisplayName("applyEntornOverride: sobreescriu entornCodi a dashboards, items i indicadors")
+    void applyEntornOverride_ambDashboards_sobreescriuEntornCodiATotsElsNivells() {
+        DashboardItemExport item1 = new DashboardItemExport();
+        item1.setAppCodi("APP1");
+        item1.setEntornCodi("DEV");
+
+        DashboardItemExport item2 = new DashboardItemExport();
+        item2.setAppCodi("APP1");
+        item2.setEntornCodi("PRE");
+
+        IndicadorExport ind1 = new IndicadorExport();
+        ind1.setCodi("IND_1");
+        ind1.setAppCodi("APP1");
+        ind1.setEntornCodi("DEV");
+
+        DashboardExport d1 = new DashboardExport();
+        d1.setTitol("Dashboard 1");
+        d1.setAppCodi("APP1");
+        d1.setEntornCodi("DEV");
+        d1.setItems(Arrays.asList(item1, null));
+        d1.setIndicadors(Arrays.asList(ind1, null));
+
+        DashboardExport d2 = new DashboardExport();
+        d2.setTitol("Dashboard 2");
+        d2.setAppCodi("APP1");
+        d2.setEntornCodi("PRE");
+        d2.setItems(Collections.singletonList(item2));
+
+        dashboardImportHelper.applyEntornOverride(Arrays.asList(d1, null, d2), "PRO");
+
+        assertThat(d1.getEntornCodi()).isEqualTo("PRO");
+        assertThat(item1.getEntornCodi()).isEqualTo("PRO");
+        assertThat(ind1.getEntornCodi()).isEqualTo("PRO");
+        assertThat(d2.getEntornCodi()).isEqualTo("PRO");
+        assertThat(item2.getEntornCodi()).isEqualTo("PRO");
+    }
+
+    @Test
+    @DisplayName("applyEntornOverride: gestiona llistes o codis nuls o buits sense errors")
+    void applyEntornOverride_ambEntradesBuidesOBlank_noFaRes() {
+        DashboardExport d = new DashboardExport();
+        d.setEntornCodi("DEV");
+
+        dashboardImportHelper.applyEntornOverride(null, "PRO");
+        dashboardImportHelper.applyEntornOverride(Collections.emptyList(), "PRO");
+        dashboardImportHelper.applyEntornOverride(Collections.singletonList(d), null);
+        dashboardImportHelper.applyEntornOverride(Collections.singletonList(d), "   ");
+
+        assertThat(d.getEntornCodi()).isEqualTo("DEV");
+    }
+
+    @Test
+    @DisplayName("applyEntornOverride + checkDashboardConflicts + import: permet importar dashboard de DEV a PRO")
+    void applyEntornOverride_fluxCompletDevAPro_resolEntornIImportaCorrectament() {
+        Entorn entornPro = new Entorn(20L, "PRO", "Producció");
+        App app = new App();
+        ReflectionTestUtils.setField(app, "id", 1L);
+        ReflectionTestUtils.setField(app, "codi", "APP1");
+        ReflectionTestUtils.setField(app, "nom", "Aplicació 1");
+        EntornApp entornAppPro = new EntornApp();
+        entornAppPro.setId(200L);
+
+        when(estadisticaClientHelper.entornByCodi("PRO")).thenReturn(entornPro);
+        when(estadisticaClientHelper.appFindByCodi("APP1")).thenReturn(app);
+        when(estadisticaClientHelper.entornAppFindByAppAndEntorn(1L, 20L)).thenReturn(entornAppPro);
+
+        IndicadorEntity indSimplePro = new IndicadorEntity();
+        indSimplePro.setId(50L);
+        indSimplePro.setCodi("IND_SIMPLE");
+        indSimplePro.setEntornAppId(200L);
+        when(indicadorRepository.findByCodiAndEntornAppId("IND_SIMPLE", 200L)).thenReturn(Optional.of(indSimplePro));
+
+        EstadisticaSimpleWidgetExport widgetExport = new EstadisticaSimpleWidgetExport();
+        widgetExport.setTitol("Widget DEV");
+        IndicadorTaulaExport indInfo = new IndicadorTaulaExport();
+        indInfo.setIndicadorCodi("IND_SIMPLE");
+        widgetExport.setIndicadorInfo(indInfo);
+
+        DashboardItemExport itemExport = new DashboardItemExport();
+        itemExport.setAppCodi("APP1");
+        itemExport.setEntornCodi("DEV");
+        itemExport.setWidth(3);
+        itemExport.setHeight(3);
+        itemExport.setWidget(widgetExport);
+
+        DashboardExport dashboardExport = new DashboardExport();
+        dashboardExport.setTitol("Dashboard DEV");
+        dashboardExport.setAppCodi("APP1");
+        dashboardExport.setEntornCodi("DEV");
+        dashboardExport.setItems(Collections.singletonList(itemExport));
+
+        List<DashboardExport> exports = Collections.singletonList(dashboardExport);
+        dashboardImportHelper.applyEntornOverride(exports, "PRO");
+
+        List<Conflict> conflicts = new ArrayList<>();
+        dashboardImportHelper.checkDashboardConflicts(exports, conflicts);
+
+        assertThat(conflicts).isEmpty();
+        verify(estadisticaClientHelper, never()).entornByCodi("DEV");
+
+        List<DashboardEntity> imported = dashboardImportHelper.importDashboardFromExport(exports, conflicts);
+        assertThat(imported).hasSize(1);
+        assertThat(imported.get(0).getEntornId()).isEqualTo(20L);
+        assertThat(imported.get(0).getItems()).hasSize(1);
+        assertThat(imported.get(0).getItems().get(0).getEntornId()).isEqualTo(20L);
+    }
 }
 

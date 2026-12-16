@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => ({
                             label: 'Importar',
                             title: 'Importar dashboard',
                             button: 'Importar',
+                            entornDesti: 'Entorn destí (opcional)',
                             conflictsTitle: 'Conflictes',
                             success: 'Dashboard importat',
                             selectDecision: 'Selecciona una opció',
@@ -69,6 +70,9 @@ const mocks = vi.hoisted(() => ({
                             blockingErrorDescription: 'No es pot importar el tauler de control perquè conté dependències que no existeixen a la destinació.',
                             reanalyze: 'Tornar a analitzar',
                             groups: {
+                                entorn: 'Entorns',
+                                aplicacio: 'Aplicacions',
+                                entornApp: "Entorns d'aplicació",
                                 dashboard: 'Taulers de control',
                                 widget: 'Widgets',
                                 indicador: 'Indicadors',
@@ -129,6 +133,7 @@ vi.mock('reactlib', () => ({
             { name: 'overwrite' },
             { name: 'nouNom' },
             { name: 'file', onChangeActive: true },
+            { name: 'entornDesti', onChangeActive: true },
         ],
         apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
         dataDispatchAction: mocks.dataDispatchActionMock,
@@ -940,5 +945,50 @@ describe('EstadisticaDashboards', () => {
         expect(bulkCreateBtn).toBeDisabled();
         expect(bulkOverwriteBtn).toBeDisabled();
         expect(screen.getByTestId('mixed-selection-info')).toBeInTheDocument();
+    });
+
+    it('EstadisticaDashboards_quanCanviaEntornDestiAmbFitxer_mostraAnalitzantINetejaConflictes', () => {
+        mocks.formContextData.file = { name: 'dashboard.json', content: 'abc' } as any;
+        mocks.formContextData.conflicts = [
+            { tipo: 'EntornExport', titol: 'DEV', bloquejant: true, missatgeError: 'Entorn DEV no trobat' },
+        ];
+
+        render(<EstadisticaDashboards />);
+
+        const entornDestiInput = screen.getByTestId('field-entornDesti');
+        fireEvent.change(entornDestiInput, { target: { value: '20' } });
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('conflicts', undefined);
+        expect(screen.getByText('Analitzant fitxer...')).toBeInTheDocument();
+    });
+
+    it('EstadisticaDashboards_quanCanviaEntornDestiSenseFitxer_noMostraAnalitzantNiNetejaConflictes', () => {
+        mocks.formContextData.file = undefined;
+        mocks.formContextData.conflicts = [];
+
+        render(<EstadisticaDashboards />);
+
+        const entornDestiInput = screen.getByTestId('field-entornDesti');
+        fireEvent.change(entornDestiInput, { target: { value: '20' } });
+
+        expect(mocks.setFieldValueMock).not.toHaveBeenCalledWith('conflicts', undefined);
+        expect(screen.queryByText('Analitzant fitxer...')).not.toBeInTheDocument();
+    });
+
+    it('EstadisticaDashboards_quanHiHaConflictesDEntornAppOEntornApp_mostraGrupsLocalitzats', () => {
+        mocks.formContextData.conflicts = [
+            { tipo: 'EntornExport', titol: 'DEV', bloquejant: true, missatgeError: 'Entorn no trobat' },
+            { tipo: 'AppExport', titol: 'APP1', bloquejant: true, missatgeError: 'Aplicació no trobada' },
+            { tipo: 'EntornAppExport', titol: 'APP1 (PRO)', bloquejant: true, missatgeError: "Entorn d'aplicació no trobat" },
+        ];
+
+        render(<EstadisticaDashboards />);
+
+        expect(screen.getByText('Entorns')).toBeInTheDocument();
+        expect(screen.getByText('Aplicacions')).toBeInTheDocument();
+        expect(screen.getByText("Entorns d'aplicació")).toBeInTheDocument();
+        expect(screen.getByText('DEV')).toBeInTheDocument();
+        expect(screen.getByText('APP1')).toBeInTheDocument();
+        expect(screen.getByText('APP1 (PRO)')).toBeInTheDocument();
     });
 });

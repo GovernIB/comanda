@@ -500,6 +500,7 @@ const translationCa = {
                     label: "Importar tauler",
                     title: "Importar tauler",
                     button: "Importar",
+                    entornDesti: "Entorn destí (opcional)",
                     conflictsTitle: "Conflictes",
                     success: "Tauler importat correctament",
                     dashboardConflicts: "Ja existeixen elements amb aquests noms i/o la seva configuració no coincideix amb l'importada. Indica què s'ha de fer amb cadascun:",
@@ -511,6 +512,9 @@ const translationCa = {
                     blockingErrorDescription: "No es pot importar el tauler de control perquè conté dependències que no existeixen a l'aplicació o entorn de destinació.",
                     reanalyze: "Tornar a analitzar",
                     groups: {
+                        entorn: "Entorns",
+                        aplicacio: "Aplicacions",
+                        entornApp: "Entorns d'aplicació",
                         dashboard: "Taulers de control",
                         widget: "Widgets",
                         indicador: "Indicadors",
