@@ -177,7 +177,8 @@ public class ValidGraficWidgetValidatorTest {
     }
 
     @Test
-    void testInvalidDosIndicadorsUnitatsDiferents() {
+    void testValidDosIndicadorsUnitatsDiferents() {
+        // FetRepositoryDialect suporta diferents unitats d'agregació mitjançant UNION ALL.
         EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
         widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
         widget.setTempsAgrupacio(PeriodeUnitat.MES);
@@ -187,6 +188,73 @@ public class ValidGraficWidgetValidatorTest {
         widget.setIndicadorMax(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(2L));
         widget.setAgregacioMax(TableColumnsEnum.AVERAGE);
         widget.setUnitatAgregacioMax(PeriodeUnitat.MES);
+
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testValidVarisIndicadorsAverageUnitatsDiferents() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+
+        IndicadorTaula ind1 = new IndicadorTaula();
+        ind1.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        ind1.setTitol("Visites");
+        ind1.setAgregacio(TableColumnsEnum.AVERAGE);
+        ind1.setUnitatAgregacio(PeriodeUnitat.DIA);
+
+        IndicadorTaula ind2 = new IndicadorTaula();
+        ind2.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(2L));
+        ind2.setTitol("Sessions");
+        ind2.setAgregacio(TableColumnsEnum.AVERAGE);
+        ind2.setUnitatAgregacio(PeriodeUnitat.MES);
+
+        widget.setIndicadorsInfo(Arrays.asList(ind1, ind2));
+
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testValidVarisIndicadorsMaxMinUnitatsDiferents() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+
+        IndicadorTaula ind1 = new IndicadorTaula();
+        ind1.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        ind1.setTitol("Màxim per defecte");
+        ind1.setAgregacio(TableColumnsEnum.MAX);
+
+        IndicadorTaula ind2 = new IndicadorTaula();
+        ind2.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(2L));
+        ind2.setTitol("Màxim diari");
+        ind2.setAgregacio(TableColumnsEnum.MAX);
+        ind2.setUnitatAgregacio(PeriodeUnitat.DIA);
+
+        IndicadorTaula ind3 = new IndicadorTaula();
+        ind3.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(3L));
+        ind3.setTitol("Mínim mensual");
+        ind3.setAgregacio(TableColumnsEnum.MIN);
+        ind3.setUnitatAgregacio(PeriodeUnitat.MES);
+
+        widget.setIndicadorsInfo(Arrays.asList(ind1, ind2, ind3));
+
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidVarisIndicadorsAverageSenseUnitat() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+
+        IndicadorTaula ind1 = new IndicadorTaula();
+        ind1.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        ind1.setTitol("Visites");
+        ind1.setAgregacio(TableColumnsEnum.AVERAGE);
+
+        widget.setIndicadorsInfo(Arrays.asList(ind1));
 
         assertFalse(validator.isValid(widget, context));
     }

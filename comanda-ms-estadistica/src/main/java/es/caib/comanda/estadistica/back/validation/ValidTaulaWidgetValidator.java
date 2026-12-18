@@ -3,7 +3,6 @@ package es.caib.comanda.estadistica.back.validation;
 import es.caib.comanda.estadistica.back.intf.validation.ValidTaulaWidget;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTaula;
-import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaTaulaWidget;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +20,6 @@ import java.util.stream.Collectors;
 public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements ConstraintValidator<ValidTaulaWidget, EstadisticaTaulaWidget> {
 
     private static final String MSG_CAMP_OBLIGATORI = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.campObligatori";
-    private static final String MSG_DIFERENTS_UNITATS = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.columnes.unitatAgregacio.diferents";
     private static final String MSG_PERCENTATGE_COMB = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.columnes.agregacio.percentatge.combinat";
 
     private final MessageSource messageSource;
@@ -65,19 +63,6 @@ public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements C
             isValid.set(validateField(ind.getTitol() != null && !ind.getTitol().isEmpty(), context, "columnes[" + i + "].titol", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(ind.getAgregacio() != null, context, "columnes[" + i + "].agregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(!TableColumnsEnum.AVERAGE.equals(ind.getAgregacio()) || ind.getUnitatAgregacio() != null, context, "columnes[" + i + "].unitatAgregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
-        }
-
-        Map<PeriodeUnitat, List<IndicadorTaula>> groupedAvgIndicadors = widget.getColumnes().stream()
-                .filter(ind -> TableColumnsEnum.AVERAGE.equals(ind.getAgregacio()))
-                .filter(ind -> ind.getUnitatAgregacio() != null) // Garantir que la unitat no és null
-                .collect(Collectors.groupingBy(IndicadorTaula::getUnitatAgregacio));
-
-        if (groupedAvgIndicadors.size() > 1) {
-            groupedAvgIndicadors.values().stream()
-                    .flatMap(List::stream)
-                    .forEach(ind -> addConstraintViolation(context, MSG_DIFERENTS_UNITATS,
-                            "columnes[" + widget.getColumnes().indexOf(ind) + "].unitatAgregacio"));
-            isValid.set(false);
         }
 
         // Una columna PERCENTAGE calcula el seu percentatge a partir d'una altra columna amb el mateix indicador

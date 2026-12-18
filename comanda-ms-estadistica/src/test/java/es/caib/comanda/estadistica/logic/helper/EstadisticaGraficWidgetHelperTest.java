@@ -187,6 +187,21 @@ class EstadisticaGraficWidgetHelperTest {
     }
 
     @Test
+    @DisplayName("upsertColumnes: MAX amb unitat MES desa la unitat; FINAL amb unitat MES la deixa a null (UN_INDICADOR)")
+    void upsertColumnes_unitatAgregacioSegonsAgregacio() {
+        entity.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        entity.setIndicadorsInfo(new ArrayList<>());
+        resource.setAgregacio(TableColumnsEnum.MAX);
+        resource.setUnitatAgregacio(PeriodeUnitat.MES);
+        estadisticaGraficWidgetHelper.upsertColumnes(entity, resource);
+        assertThat(entity.getIndicadorsInfo().get(0).getUnitatAgregacio()).isEqualTo(PeriodeUnitat.MES);
+
+        resource.setAgregacio(TableColumnsEnum.FINAL);
+        estadisticaGraficWidgetHelper.upsertColumnes(entity, resource);
+        assertThat(entity.getIndicadorsInfo().get(0).getUnitatAgregacio()).isNull();
+    }
+
+    @Test
     @DisplayName("upsertColumnes: actualitza l'indicador quan l'ID de resource és diferent de l'actual (UN_INDICADOR)")
     void upsertColumnes_quanUnIndicadorIIndicadorCanvia_llavorsActualitzaIndicador() {
         // Arrange

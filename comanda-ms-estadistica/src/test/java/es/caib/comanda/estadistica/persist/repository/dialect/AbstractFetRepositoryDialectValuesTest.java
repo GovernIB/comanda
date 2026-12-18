@@ -275,6 +275,139 @@ public abstract class AbstractFetRepositoryDialectValuesTest {
         assertEquals(36.0, num(row, "total_sum_total"));
     }
 
+    // ---------------------------------------------------------------- noves agregacions (MAX, MIN, INITIAL, FINAL, DIFFERENCE)
+    // Valor diari de visites (entornApp 1, 2024, sense filtre): 01-10 = 110, 01-20 = 20, 02-15 = 5, 04-05 = 7.
+
+    private Map<String, Object> simpleRow(TableColumnsEnum agregacio, PeriodeUnitat unitat, LocalDate dataInici, LocalDate dataFi) {
+        String sql = dialect().getSimpleQuery(null, indicador("visites", agregacio, unitat), null);
+        List<Map<String, Object>> rows = query(sql, baseParams(1L, dataInici, dataFi));
+        assertEquals(1, rows.size());
+        return rows.get(0);
+    }
+
+    @Test
+    void simpleQuery_maxIMin_valorsDiaris() {
+        // Sense unitat d'agregació, MAX/MIN operen sobre els valors diaris
+        assertEquals(110.0, num(simpleRow(TableColumnsEnum.MAX, null, DATA_INICI_2024, DATA_FI_2024), "max_result_visites_DIA"));
+        assertEquals(5.0, num(simpleRow(TableColumnsEnum.MIN, null, DATA_INICI_2024, DATA_FI_2024), "min_result_visites_DIA"));
+    }
+
+    @Test
+    void simpleQuery_maxIMin_agrupatPerMes() {
+        // Sumes mensuals: gen 130, feb 5, abr 7 (els mesos sense dades no compten com a 0)
+        assertEquals(130.0, num(simpleRow(TableColumnsEnum.MAX, PeriodeUnitat.MES, DATA_INICI_2024, DATA_FI_2024), "max_result_visites_MES"));
+        assertEquals(5.0, num(simpleRow(TableColumnsEnum.MIN, PeriodeUnitat.MES, DATA_INICI_2024, DATA_FI_2024), "min_result_visites_MES"));
+    }
+
+    @Test
+    void simpleQuery_initialFinalIDifference() {
+        assertEquals(110.0, num(simpleRow(TableColumnsEnum.INITIAL, null, DATA_INICI_2024, DATA_FI_2024), "initial_result_visites_DIA"));
+        assertEquals(7.0, num(simpleRow(TableColumnsEnum.FINAL, null, DATA_INICI_2024, DATA_FI_2024), "final_result_visites_DIA"));
+        assertEquals(-103.0, num(simpleRow(TableColumnsEnum.DIFFERENCE, null, DATA_INICI_2024, DATA_FI_2024), "difference_result_visites_DIA"));
+    }
+
+    @Test
+    void simpleQuery_novesAgregacions_senseDades_retornenNull() {
+        LocalDate inici = LocalDate.of(2024, 3, 1);
+        LocalDate fi = LocalDate.of(2024, 3, 31);
+        assertNull(num(simpleRow(TableColumnsEnum.MAX, null, inici, fi), "max_result_visites_DIA"));
+        assertNull(num(simpleRow(TableColumnsEnum.INITIAL, null, inici, fi), "initial_result_visites_DIA"));
+        assertNull(num(simpleRow(TableColumnsEnum.DIFFERENCE, null, inici, fi), "difference_result_visites_DIA"));
+    }
+
+    @Test
+    void graficUnIndicador_minIFinal_perMes_tramSenseDadesNull() {
+        List<Map<String, Object>> min = query(
+                dialect().getGraficUnIndicadorQuery(null, indicador("visites", TableColumnsEnum.MIN, null), PeriodeUnitat.MES, null),
+                baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+        List<Map<String, Object>> fin = query(
+                dialect().getGraficUnIndicadorQuery(null, indicador("visites", TableColumnsEnum.FINAL, null), PeriodeUnitat.MES, null),
+                baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+
+        assertEquals(12, min.size());
+        assertEquals("2024/01", min.get(0).get("agrupacio"));
+        assertEquals(20.0, num(min.get(0), "min_result_visites_DIA"));
+        assertEquals("2024/02", min.get(1).get("agrupacio"));
+        assertEquals(5.0, num(min.get(1), "min_result_visites_DIA"));
+        assertEquals("2024/03", min.get(2).get("agrupacio"));
+        assertNull(num(min.get(2), "min_result_visites_DIA"));
+
+        assertEquals(12, fin.size());
+        assertEquals("2024/01", fin.get(0).get("agrupacio"));
+        assertEquals(20.0, num(fin.get(0), "final_result_visites_DIA"));
+        assertEquals("2024/03", fin.get(2).get("agrupacio"));
+        assertNull(num(fin.get(2), "final_result_visites_DIA"));
+        assertEquals("2024/04", fin.get(3).get("agrupacio"));
+        assertEquals(7.0, num(fin.get(3), "final_result_visites_DIA"));
+    }
+
+    @Test
+    void graficUnIndicador_maxSenseUnitat_perMes_esMaximDiari() {
+        List<Map<String, Object>> rows = query(
+                dialect().getGraficUnIndicadorQuery(null, indicador("visites", TableColumnsEnum.MAX, null), PeriodeUnitat.MES, null),
+                baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+
+        assertEquals(12, rows.size());
+        assertEquals("2024/01", rows.get(0).get("agrupacio"));
+        assertEquals(110.0, num(rows.get(0), "max_result_visites_DIA"));
+        assertEquals("2024/03", rows.get(2).get("agrupacio"));
+        assertNull(num(rows.get(2), "max_result_visites_DIA"));
+    }
+
+    @Test
+    void graficUnIndicador_difference_perMes() {
+        List<Map<String, Object>> rows = query(
+                dialect().getGraficUnIndicadorQuery(null, indicador("visites", TableColumnsEnum.DIFFERENCE, null), PeriodeUnitat.MES, null),
+                baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+
+        assertEquals(12, rows.size());
+        assertEquals("2024/01", rows.get(0).get("agrupacio"));
+        assertEquals(-90.0, num(rows.get(0), "difference_result_visites_DIA"));
+        assertEquals("2024/02", rows.get(1).get("agrupacio"));
+        assertEquals(0.0, num(rows.get(1), "difference_result_visites_DIA"));
+        assertEquals("2024/03", rows.get(2).get("agrupacio"));
+        assertNull(num(rows.get(2), "difference_result_visites_DIA"));
+    }
+
+    @Test
+    void graficVarisIndicadors_mateixIndicadorSumIFinal_perMes_coalesceNomesPerSum() {
+        // Mateix indicador amb SUM (unitat DIA) i FINAL al mateix grup del calendari sintètic: la SUM dels trams
+        // sense dades segueix sent 0 i el FINAL queda NULL.
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.DIA),
+                indicador("visites", TableColumnsEnum.FINAL, null));
+        String sql = dialect().getGraficVarisIndicadorsQuery(null, indicadors, PeriodeUnitat.MES, null);
+        List<Map<String, Object>> rows = query(sql, baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+
+        assertEquals(12, rows.size());
+        assertEquals("2024/01", rows.get(0).get("agrupacio"));
+        assertEquals(130.0, num(rows.get(0), "total_sum_visites_DIA"));
+        assertEquals(20.0, num(rows.get(0), "final_result_visites_DIA"));
+        assertEquals("2024/03", rows.get(2).get("agrupacio"));
+        assertEquals(0.0, num(rows.get(2), "total_sum_visites_DIA"));
+        assertNull(num(rows.get(2), "final_result_visites_DIA"));
+    }
+
+    @Test
+    void taulaQuery_mixFinalISum_perDepartament() {
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("visites", TableColumnsEnum.FINAL, null),
+                indicador("visites", TableColumnsEnum.SUM, null));
+        String sql = dialect().getTaulaQuery(null, indicadors, "departament", null);
+        List<Map<String, Object>> rows = query(sql, baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+
+        assertEquals(3, rows.size());
+        Map<String, Map<String, Object>> byAgrupacio = rows.stream()
+                .collect(java.util.stream.Collectors.toMap(r -> (String) r.get("agrupacio"), r -> r));
+
+        assertEquals(20.0, num(byAgrupacio.get("RRHH"), "final_result_visites_DIA"));
+        assertEquals(30.0, num(byAgrupacio.get("RRHH"), "total_sum_visites"));
+        assertEquals(7.0, num(byAgrupacio.get("IT"), "final_result_visites_DIA"));
+        assertEquals(12.0, num(byAgrupacio.get("IT"), "total_sum_visites"));
+        assertEquals(100.0, num(byAgrupacio.get("O'Higgins"), "final_result_visites_DIA"));
+        assertEquals(100.0, num(byAgrupacio.get("O'Higgins"), "total_sum_visites"));
+    }
+
     // ============================================================================ getGraficUnIndicadorQuery
 
     @Test
@@ -322,6 +455,35 @@ public abstract class AbstractFetRepositoryDialectValuesTest {
         assertEquals(30.0, num(byAgrupacio.get("RRHH"), "sum_fets"));
         assertEquals(12.0, num(byAgrupacio.get("IT"), "sum_fets"));
         assertEquals(100.0, num(byAgrupacio.get("O'Higgins"), "sum_fets"));
+    }
+
+    /**
+     * Executa la consulta de descomposició sense eix temporal per "departament" i retorna, en ordre de files,
+     * "agrupacio=valor" llegint el valor per posició (segona columna), com fa FetRepositoryCustomImpl.
+     */
+    private List<String> descomposicioDepartament(TableColumnsEnum agregacio, PeriodeUnitat unitat) {
+        String sql = dialect().getGraficUnIndicadorAmbDescomposicioQuery(null, indicador("visites", agregacio, unitat), "departament", null);
+        return query(sql, baseParams(1L, DATA_INICI_2024, DATA_FI_2024)).stream()
+                .map(row -> {
+                    List<Object> valors = new java.util.ArrayList<>(row.values());
+                    Object valor = valors.get(1);
+                    return valors.get(0) + "=" + (valor == null ? null : ((Number) valor).doubleValue());
+                })
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    @Test
+    void graficUnIndicadorAmbDescomposicio_senseAgrupacioTemporal_initialFinalDifference() {
+        assertEquals(List.of("IT=5.0", "O'Higgins=100.0", "RRHH=10.0"), descomposicioDepartament(TableColumnsEnum.INITIAL, null));
+        assertEquals(List.of("IT=7.0", "O'Higgins=100.0", "RRHH=20.0"), descomposicioDepartament(TableColumnsEnum.FINAL, null));
+        assertEquals(List.of("IT=2.0", "O'Higgins=0.0", "RRHH=10.0"), descomposicioDepartament(TableColumnsEnum.DIFFERENCE, null));
+    }
+
+    @Test
+    void graficUnIndicadorAmbDescomposicio_senseAgrupacioTemporal_maxIMin() {
+        assertEquals(List.of("IT=7.0", "O'Higgins=100.0", "RRHH=20.0"), descomposicioDepartament(TableColumnsEnum.MAX, null));
+        assertEquals(List.of("IT=5.0", "O'Higgins=100.0", "RRHH=10.0"), descomposicioDepartament(TableColumnsEnum.MIN, null));
+        assertEquals(List.of("IT=7.0", "O'Higgins=100.0", "RRHH=30.0"), descomposicioDepartament(TableColumnsEnum.MAX, PeriodeUnitat.MES));
     }
 
     // ============================================================================ getGraficUnIndicadorAmbDescomposicioAndAgrupacioQuery

@@ -1,6 +1,5 @@
 package es.caib.comanda.estadistica.logic.helper;
 
-import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaSimpleWidget;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.IndicadorEntity;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.IndicadorTaulaEntity;
@@ -46,7 +45,7 @@ public class EstadisticaSimpleWidgetHelper {
         }
         indicadorTaulaEntity.setTitol(resource.getTitolIndicador());
         indicadorTaulaEntity.setAgregacio(resource.getTipusIndicador());
-        indicadorTaulaEntity.setUnitatAgregacio(TableColumnsEnum.AVERAGE.equals(resource.getTipusIndicador()) ? resource.getPeriodeIndicador() : null);
+        indicadorTaulaEntity.setUnitatAgregacio((resource.getTipusIndicador() != null && resource.getTipusIndicador().isUnitatAgregacioPermesa()) ? resource.getPeriodeIndicador() : null);
         if (resource.getIndicador() != null && resource.getIndicador().getId() != null) {
             if (Objects.isNull(indicadorTaulaEntity.getIndicadorId()) ||
                 !Objects.equals(indicadorTaulaEntity.getIndicadorId(), resource.getIndicador().getId())) {

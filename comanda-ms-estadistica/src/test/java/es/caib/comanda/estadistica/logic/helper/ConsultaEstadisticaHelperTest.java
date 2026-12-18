@@ -504,6 +504,162 @@ class ConsultaEstadisticaHelperTest {
     }
 
     @Test
+    @DisplayName("filesToSeries: GAUGE_CHART amb DOS_INDICADORS i tots dos valors null retorna buit")
+    void filesToSeries_quanGaugeChartIDosIndicadorsTotsDosNull_llavorsRetornaBuit() {
+        Map<String, String> fila = new java.util.HashMap<>();
+        fila.put("agrupacio", "Total");
+        fila.put("col1", null);
+        fila.put("col2", null);
+        List<Map<String, String>> files = Collections.singletonList(fila);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> result = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "filesToSeries", files, TipusGraficEnum.GAUGE_CHART, TipusGraficDataEnum.DOS_INDICADORS);
+
+        assertThat(result).isEmpty();
+    }
+
+
+    private static Map<String, String> filaSerie(String... clauValor) {
+        Map<String, String> fila = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < clauValor.length; i += 2) {
+            fila.put(clauValor[i], clauValor[i + 1]);
+        }
+        return fila;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> invocaFilesToSeries(List<Map<String, String>> files, TipusGraficEnum tipusGrafic, TipusGraficDataEnum tipusDades) {
+        return (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "filesToSeries", files, tipusGrafic, tipusDades);
+    }
+
+    @Test
+    @DisplayName("filesToSeries: BAR_CHART d'un indicador amb un període sense dades manté la fila amb valor null")
+    void filesToSeries_quanBarChartAmbPeriodeSenseDades_llavorsMantéFilaAmbValorNull() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "ind", "5"),
+            filaSerie("agrupacio", "2/1/2026", "ind", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.BAR_CHART, TipusGraficDataEnum.UN_INDICADOR);
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0)).containsEntry("agrupacio", "1/1/2026").containsEntry("ind", 5.0);
+        assertThat(result.get(1)).containsEntry("agrupacio", "2/1/2026").containsKey("ind");
+        assertThat(result.get(1).get("ind")).isNull();
+    }
+
+    @Test
+    @DisplayName("filesToSeries: LINE_CHART d'un indicador amb valors 0 (SUM) es manté igual")
+    void filesToSeries_quanLineChartAmbValorsZero_llavorsMantéElsZeros() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "ind", "5"),
+            filaSerie("agrupacio", "2/1/2026", "ind", "0"));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.LINE_CHART, TipusGraficDataEnum.UN_INDICADOR);
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(1)).containsEntry("ind", 0.0);
+    }
+
+    @Test
+    @DisplayName("filesToSeries: PIE_CHART d'un indicador omet els períodes sense dades")
+    void filesToSeries_quanPieChartAmbPeriodeSenseDades_llavorsOmetLaFila() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "Gener", "ind", "5"),
+            filaSerie("agrupacio", "Febrer", "ind", null),
+            filaSerie("agrupacio", "Març", "ind", "0"));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.PIE_CHART, TipusGraficDataEnum.UN_INDICADOR);
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0)).containsEntry("label", "Gener").containsEntry("value", 5.0);
+        assertThat(result.get(1)).containsEntry("label", "Març").containsEntry("value", 0.0);
+    }
+
+    @Test
+    @DisplayName("filesToSeries: GAUGE_CHART simple ignora els valors null")
+    void filesToSeries_quanGaugeChartSimpleAmbValorNull_llavorsIgnoraElNull() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "Total", "ind", "7"),
+            filaSerie("agrupacio", "Altre", "ind", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.GAUGE_CHART, TipusGraficDataEnum.UN_INDICADOR);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0)).containsEntry("value", 7.0);
+    }
+
+    @Test
+    @DisplayName("filesToSeries: GAUGE_CHART simple sense cap valor es comporta com sense dades")
+    void filesToSeries_quanGaugeChartSimpleNomesAmbNull_llavorsRetornaBuit() {
+        List<Map<String, String>> files = Collections.singletonList(filaSerie("agrupacio", "Total", "ind", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.GAUGE_CHART, TipusGraficDataEnum.UN_INDICADOR);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("filesToSeries: PIE_CHART amb descomposició ignora els valors null i omet els grups sense dades")
+    void filesToSeries_quanPieChartAmbDescomposicioIValorsNull_llavorsIgnoraNulls() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "descomposicio", "A", "ind", "3"),
+            filaSerie("agrupacio", "2/1/2026", "descomposicio", "A", "ind", null),
+            filaSerie("agrupacio", "3/1/2026", "descomposicio", "A", "ind", "2"),
+            filaSerie("agrupacio", "1/1/2026", "descomposicio", "B", "ind", null),
+            filaSerie("agrupacio", "1/1/2026", "descomposicio", "C", "ind", "0"));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.PIE_CHART, TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+
+        assertThat(result).hasSize(2);
+        Map<Object, Object> perLabel = new java.util.HashMap<>();
+        result.forEach(r -> perLabel.put(r.get("label"), r.get("value")));
+        assertThat(perLabel).containsEntry("A", 5.0).containsEntry("C", 0.0).doesNotContainKey("B");
+    }
+
+    @Test
+    @DisplayName("filesToSeries: PIE_CHART amb VARIS_INDICADORS ignora els valors null i omet indicadors sense dades")
+    void filesToSeries_quanPieChartVarisIndicadorsAmbValorsNull_llavorsIgnoraNullsIOmetIndicadorsSenseDades() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "indA", "3", "indB", null, "indC", "0"),
+            filaSerie("agrupacio", "2/1/2026", "indA", null, "indB", null, "indC", null),
+            filaSerie("agrupacio", "3/1/2026", "indA", "2", "indB", null, "indC", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.PIE_CHART, TipusGraficDataEnum.VARIS_INDICADORS);
+
+        assertThat(result).hasSize(2);
+        Map<Object, Object> perLabel = new java.util.HashMap<>();
+        result.forEach(r -> perLabel.put(r.get("label"), r.get("value")));
+        assertThat(perLabel).containsEntry("indA", 5.0).containsEntry("indC", 0.0).doesNotContainKey("indB");
+    }
+
+    @Test
+    @DisplayName("filesToSeries: PIE_CHART amb VARIS_INDICADORS i tots els indicadors null retorna buit")
+    void filesToSeries_quanPieChartVarisIndicadorsTotsNull_llavorsRetornaBuit() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "indA", null, "indB", null),
+            filaSerie("agrupacio", "2/1/2026", "indA", null, "indB", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.PIE_CHART, TipusGraficDataEnum.VARIS_INDICADORS);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("filesToSeries: BAR_CHART amb descomposició manté els valors null com a buits")
+    void filesToSeries_quanBarChartAmbDescomposicioIValorsNull_llavorsMantéNull() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", "1/1/2026", "descomposicio", "A", "ind", "3"),
+            filaSerie("agrupacio", "1/1/2026", "descomposicio", "B", "ind", null));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.BAR_CHART, TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0)).containsEntry("A", 3.0).containsKey("B");
+        assertThat(result.get(0).get("B")).isNull();
+    }
+    @Test
     @DisplayName("getDadesWidgetGrafic: DOS_INDICADORS consulta ambdós indicadors i no llança excepció")
     void getDadesWidgetGrafic_quanDosIndicadors_llavorsConsultaAmbdosIndicadorsSenseError() {
         // Arrange
@@ -1573,6 +1729,65 @@ class ConsultaEstadisticaHelperTest {
         List<Map<String, String>> result = ConsultaEstadisticaHelper.applyFilesFilterSortLimit(files, widget);
 
         assertThat(result).extracting(row -> row.get("agrupacio")).containsExactly("C");
+    }
+
+    @Test
+    @DisplayName("applyFilesFilterSortLimit: amb nulls i valors negatius en DESC, posa els nulls al final i no descarta negatius amb el límit")
+    void applyFilesFilterSortLimit_ambNullsIValorsNegatiusDescILimit_posaNullsAlFinalINoDescartaNegatius() {
+        EstadisticaTaulaWidgetEntity widget = new EstadisticaTaulaWidgetEntity();
+        widget.setColumnaOrdenacio(0);
+        widget.setDireccioOrdenacio(OrdreDireccioEnum.DESC);
+        List<Map<String, String>> files = List.of(
+            fila("N", (String) null),
+            fila("Neg5", "-5"),
+            fila("Pos10", "10"),
+            fila("Neg20", "-20"),
+            fila("Zero", "0")
+        );
+
+        List<Map<String, String>> ordered = ConsultaEstadisticaHelper.applyFilesFilterSortLimit(files, widget);
+        assertThat(ordered).extracting(row -> row.get("agrupacio"))
+            .containsExactly("Pos10", "Zero", "Neg5", "Neg20", "N");
+
+        widget.setLimitResultats(3);
+        List<Map<String, String>> limited = ConsultaEstadisticaHelper.applyFilesFilterSortLimit(files, widget);
+        assertThat(limited).extracting(row -> row.get("agrupacio"))
+            .containsExactly("Pos10", "Zero", "Neg5");
+    }
+
+    @Test
+    @DisplayName("applyFilesFilterSortLimit: amb nulls i valors en ASC, posa els nulls al final")
+    void applyFilesFilterSortLimit_ambNullsIValorsAsc_posaNullsAlFinal() {
+        EstadisticaTaulaWidgetEntity widget = new EstadisticaTaulaWidgetEntity();
+        widget.setColumnaOrdenacio(0);
+        widget.setDireccioOrdenacio(OrdreDireccioEnum.ASC);
+        List<Map<String, String>> files = List.of(
+            fila("N", (String) null),
+            fila("Neg5", "-5"),
+            fila("Pos10", "10"),
+            fila("Zero", "0")
+        );
+
+        List<Map<String, String>> result = ConsultaEstadisticaHelper.applyFilesFilterSortLimit(files, widget);
+
+        assertThat(result).extracting(row -> row.get("agrupacio"))
+            .containsExactly("Neg5", "Zero", "Pos10", "N");
+    }
+
+    @Test
+    @DisplayName("applyFilesFilterSortLimit: amb amagarFilesZero i valors null, amaga files sense dades i manté negatius")
+    void applyFilesFilterSortLimit_ambAmagarFilesZeroIValorsNull_amagaFilesSenseDadesIManteNegatius() {
+        EstadisticaTaulaWidgetEntity widget = new EstadisticaTaulaWidgetEntity();
+        widget.setAmagarFilesZero(true);
+        List<Map<String, String>> files = List.of(
+            fila("TotNull", null, null),
+            fila("ZeroINull", "0", null),
+            fila("NegINull", "-5", null)
+        );
+
+        List<Map<String, String>> result = ConsultaEstadisticaHelper.applyFilesFilterSortLimit(files, widget);
+
+        assertThat(result).extracting(row -> row.get("agrupacio")).containsExactly("NegINull");
     }
 
     @Test

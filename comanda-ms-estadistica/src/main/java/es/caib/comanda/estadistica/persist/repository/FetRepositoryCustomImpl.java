@@ -168,8 +168,9 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         }
 
         List<Map<String, String>> result = resultList.stream()
-                .map(rowArray -> Map.of(
+                .map(rowArray -> filaNullable(
                         "agrupacio", Objects.toString(rowArray[0]),
+                        null, null,
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[1], indicadorAgregacio.getAgregacio())))
                 .collect(Collectors.toList());
 
@@ -203,7 +204,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         }
 
         List<Map<String, String>> result = resultList.stream()
-                .map(rowArray -> Map.of(
+                .map(rowArray -> filaNullable(
                         "agrupacio", Objects.toString(rowArray[0]),
                         "descomposicio", Objects.toString(rowArray[1]),
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[2], indicadorAgregacio.getAgregacio())))
@@ -238,8 +239,9 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         }
 
         List<Map<String, String>> result = resultList.stream()
-                .map(rowArray -> Map.of(
+                .map(rowArray -> filaNullable(
                         "agrupacio", Objects.toString(rowArray[0]),
+                        null, null,
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[1], indicadorAgregacio.getAgregacio())))
                 .collect(Collectors.toList());
 
@@ -392,8 +394,8 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
     private int findBaseIndex(IndicadorAgregacio indPerc, List<IndicadorAgregacio> allIndicadors) {
         for (int i = 0; i < allIndicadors.size(); i++) {
-            if (allIndicadors.get(i).getIndicadorCodi().equals(indPerc.getIndicadorCodi())
-                    && !TableColumnsEnum.PERCENTAGE.equals(allIndicadors.get(i).getAgregacio())) {
+            if (Objects.equals(allIndicadors.get(i).getIndicadorCodi(), indPerc.getIndicadorCodi())
+                    && TableColumnsEnum.SUM.equals(allIndicadors.get(i).getAgregacio())) {
                 return i;
             }
         }
@@ -431,9 +433,27 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         return fila;
     }
 
+    /**
+     * Construeix una fila tolerant a valors nuls (Map.of llança NullPointerException). Els valors poden ser nuls
+     * en agregacions sense valor per defecte (MAX, MIN, INITIAL, FINAL, DIFFERENCE, FIRST_SEEN, LAST_SEEN).
+     * La parella (k2, v2) s'omet si k2 és null.
+     */
+    private Map<String, String> filaNullable(String k1, String v1, String k2, String v2, String k3, String v3) {
+        Map<String, String> fila = new LinkedHashMap<>();
+        fila.put(k1, v1);
+        if (k2 != null) {
+            fila.put(k2, v2);
+        }
+        fila.put(k3, v3);
+        return fila;
+    }
+
     private String formatCellValue(Object cellValue, TableColumnsEnum agregacio) {
         if (cellValue == null) {
-            return (TableColumnsEnum.FIRST_SEEN.equals(agregacio) || TableColumnsEnum.LAST_SEEN.equals(agregacio)) ? null : "0";
+            boolean sensePerDefecte = TableColumnsEnum.FIRST_SEEN.equals(agregacio)
+                    || TableColumnsEnum.LAST_SEEN.equals(agregacio)
+                    || (agregacio != null && agregacio.isIgnoraDiesSenseDades());
+            return sensePerDefecte ? null : "0";
         }
         return cellFormat(cellValue);
     }
@@ -485,9 +505,13 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 .collect(Collectors.groupingBy(IndicadorAgregacio::getIndicadorCodi));
             return indicadors.stream()
                 .filter(i -> {
+                    if (!TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio())) {
+                        return true;
+                    }
                     List<IndicadorAgregacio> delMismoCodigo = porCodigo.get(i.getIndicadorCodi());
-                    boolean todosSonPercOAvg = delMismoCodigo.stream().allMatch(j -> isPercentageOrAverage(j.getAgregacio()));
-                    return !TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio()) || todosSonPercOAvg;
+                    boolean teColumnaSum = delMismoCodigo.stream()
+                        .anyMatch(j -> TableColumnsEnum.SUM.equals(j.getAgregacio()));
+                    return !teColumnaSum;
                 })
                 .collect(Collectors.toList());
         }
@@ -527,10 +551,6 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
         private boolean isColumnPresent(String[] filteredColumnNames, String columnName) {
             return Arrays.asList(filteredColumnNames).contains(columnName);
-        }
-
-        private boolean isPercentageOrAverage(TableColumnsEnum agregacio) {
-            return TableColumnsEnum.PERCENTAGE.equals(agregacio) || TableColumnsEnum.AVERAGE.equals(agregacio);
         }
     }
 

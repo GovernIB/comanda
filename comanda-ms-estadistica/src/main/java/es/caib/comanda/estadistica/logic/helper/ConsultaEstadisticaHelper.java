@@ -525,7 +525,9 @@ public class ConsultaEstadisticaHelper {
     private List<Map<String, Object>> convertToPieChartSeriesSimple(List<Map<String, String>> files,
                                                                     String agrupacioKey,
                                                                     String valueKey) {
+        // Els períodes sense dades (valor null) no generen porció: no compten com a 0
         return files.stream()
+            .filter(f -> toDouble(f.get(valueKey)) != null)
             .map(f -> Map.of("label", f.get(agrupacioKey), "value", (Object) toDouble(f.get(valueKey))))
             .collect(Collectors.toList());
     }
@@ -533,40 +535,56 @@ public class ConsultaEstadisticaHelper {
     private List<Map<String, Object>> convertToGaugeChartSeriesSimple(List<Map<String, String>> files,
                                                                       String agrupacioKey,
                                                                       String valueKey) {
+        // Els valors null (períodes sense dades) s'ignoren; una fila sense cap valor no genera dada
         return files.stream()
-            .map(file -> {
-                double total = file.entrySet().stream()
-                    .filter(entry -> !entry.getKey().equals(agrupacioKey))
-                    .mapToDouble(entry -> toDouble(entry.getValue()))
-                    .sum();
-                return Map.of("value", (Object) total);
-            })
+            .map(file -> file.entrySet().stream()
+                .filter(entry -> !entry.getKey().equals(agrupacioKey))
+                .map(entry -> toDouble(entry.getValue()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList()))
+            .filter(valors -> !valors.isEmpty())
+            .map(valors -> Map.of("value", (Object) valors.stream().mapToDouble(Double::doubleValue).sum()))
             .collect(Collectors.toList());
     }
 
     private List<Map<String, Object>> convertToGaugeChartSeriesDosIndicadors(List<Map<String, String>> files) {
+        // Una fila sense cap valor ni màxim (tots dos null) no genera dada
         return files.stream()
             .map(file -> {
+                Double value = toDouble(file.get("col1"));
+                Double max = toDouble(file.get("col2"));
+                if (value == null && max == null) {
+                    return null;
+                }
                 Map<String, Object> row = new HashMap<>();
-                row.put("value", file.get("col1") != null ? (Object) toDouble(file.get("col1")) : null);
-                row.put("max", file.get("col2") != null ? (Object) toDouble(file.get("col2")) : null);
+                row.put("value", value);
+                row.put("max", max);
                 return row;
             })
+            .filter(Objects::nonNull)
             .collect(Collectors.toList());
     }
 
     private List<Map<String, Object>> convertToChartSeriesSimple(List<Map<String, String>> files,
                                                                  String agrupacioKey,
                                                                  String valueKey) {
+        // Map.of no admet null: un període sense dades es manté amb valor null (el front el pinta com a buit)
         return files.stream()
-            .map(f -> Map.of(agrupacioKey, f.get(agrupacioKey), valueKey, (Object) toDouble(f.get(valueKey))))
+            .map(f -> {
+                Map<String, Object> mapped = new LinkedHashMap<>();
+                mapped.put(agrupacioKey, f.get(agrupacioKey));
+                mapped.put(valueKey, toDouble(f.get(valueKey)));
+                return mapped;
+            })
             .collect(Collectors.toList());
     }
 
     private List<Map<String, Object>> groupByAndAggregate(List<Map<String, String>> files,
                                                           String groupByKey,
                                                           String aggregateKey) {
+        // Els valors null (períodes sense dades) s'ignoren; un grup només amb nulls no genera porció
         return files.stream()
+            .filter(f -> toDouble(f.get(aggregateKey)) != null)
             .collect(Collectors.groupingBy(
                 f -> f.get(groupByKey),
                 Collectors.summingDouble(f -> toDouble(f.get(aggregateKey)))
@@ -628,13 +646,20 @@ public class ConsultaEstadisticaHelper {
                                                                    String agrupacioKey,
                                                                    TipusGraficEnum tipusGrafic) {
         if (tipusGrafic == TipusGraficEnum.PIE_CHART) {
+            // Els valors null (períodes sense dades) s'ignoren; un indicador només amb nulls no genera porció
             return keys.stream()
                 .map(key -> {
-                    double sum = files.stream()
-                        .mapToDouble(row -> toDouble(row.get(key)) != null ? toDouble(row.get(key)) : 0.0)
-                        .sum();
+                    List<Double> valors = files.stream()
+                        .map(row -> toDouble(row.get(key)))
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toList());
+                    if (valors.isEmpty()) {
+                        return null;
+                    }
+                    double sum = valors.stream().mapToDouble(Double::doubleValue).sum();
                     return Map.<String, Object>of("label", key, "value", sum);
                 })
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         }
 
@@ -769,9 +794,13 @@ public class ConsultaEstadisticaHelper {
         if (widget.getColumnaOrdenacio() != null) {
             String columnName = "col" + (widget.getColumnaOrdenacio() + 1);
             boolean descendent = !OrdreDireccioEnum.ASC.equals(widget.getDireccioOrdenacio());
-            Comparator<Map<String, String>> comparator = Comparator.comparingDouble(row -> parseNumericValue(row.get(columnName)));
+            Comparator<Double> valueOrder = descendent ? Comparator.reverseOrder() : Comparator.naturalOrder();
+            Comparator<Map<String, String>> comparator = Comparator.comparing(
+                row -> parseNumericValue(row.get(columnName)),
+                Comparator.nullsLast(valueOrder)
+            );
             result = result.stream()
-                .sorted(descendent ? comparator.reversed() : comparator)
+                .sorted(comparator)
                 .collect(Collectors.toList());
             if (widget.getLimitResultats() != null && widget.getLimitResultats() > 0 && result.size() > widget.getLimitResultats()) {
                 result = new ArrayList<>(result.subList(0, widget.getLimitResultats()));
@@ -783,17 +812,20 @@ public class ConsultaEstadisticaHelper {
     private static boolean isTotAZero(Map<String, String> row) {
         return row.entrySet().stream()
             .filter(entry -> !"agrupacio".equals(entry.getKey()))
-            .allMatch(entry -> parseNumericValue(entry.getValue()) == 0);
+            .allMatch(entry -> {
+                Double parsed = parseNumericValue(entry.getValue());
+                return parsed == null || parsed == 0.0;
+            });
     }
 
-    private static double parseNumericValue(String value) {
+    private static Double parseNumericValue(String value) {
         if (value == null || value.isBlank()) {
-            return 0;
+            return null;
         }
         try {
             return Double.parseDouble(value);
         } catch (NumberFormatException e) {
-            return 0;
+            return null;
         }
     }
 

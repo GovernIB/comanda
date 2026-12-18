@@ -1,7 +1,6 @@
 package es.caib.comanda.estadistica.logic.helper;
 
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum;
-import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTaula;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaGraficWidget;
@@ -54,7 +53,7 @@ public class EstadisticaGraficWidgetHelper {
                         columna.setWidget(entity);
                         columna.setTitol(columnaResource.getTitol());
                         columna.setAgregacio(columnaResource.getAgregacio());
-                        columna.setUnitatAgregacio(TableColumnsEnum.AVERAGE.equals(columnaResource.getAgregacio()) ? columnaResource.getUnitatAgregacio() : null);
+                        columna.setUnitatAgregacio((columnaResource.getAgregacio() != null && columnaResource.getAgregacio().isUnitatAgregacioPermesa()) ? columnaResource.getUnitatAgregacio() : null);
                         indicadorRepository.findById(columnaResource.getIndicador().getId())
                                 .ifPresent(columna::setIndicador);
                         return columna;
@@ -76,7 +75,7 @@ public class EstadisticaGraficWidgetHelper {
             }
             indicadorTaulaEntity.setTitol(resource.getTitolIndicador());
             indicadorTaulaEntity.setAgregacio(resource.getAgregacio());
-            indicadorTaulaEntity.setUnitatAgregacio(TableColumnsEnum.AVERAGE.equals(resource.getAgregacio()) ? resource.getUnitatAgregacio() : null);
+            indicadorTaulaEntity.setUnitatAgregacio((resource.getAgregacio() != null && resource.getAgregacio().isUnitatAgregacioPermesa()) ? resource.getUnitatAgregacio() : null);
             indicadorTaulaEntity.setRol(TipusGraficDataEnum.DOS_INDICADORS.equals(entity.getTipusDades()) ? IndicadorRolEnum.VALOR : null);
             if (resource.getIndicador() != null && resource.getIndicador().getId() != null) {
                 if (Objects.isNull(indicadorTaulaEntity.getIndicadorId()) ||
@@ -117,7 +116,7 @@ public class EstadisticaGraficWidgetHelper {
         }
         indicadorMaxEntity.setTitol(resource.getTitolIndicadorMax());
         indicadorMaxEntity.setAgregacio(resource.getAgregacioMax());
-        indicadorMaxEntity.setUnitatAgregacio(TableColumnsEnum.AVERAGE.equals(resource.getAgregacioMax()) ? resource.getUnitatAgregacioMax() : null);
+        indicadorMaxEntity.setUnitatAgregacio((resource.getAgregacioMax() != null && resource.getAgregacioMax().isUnitatAgregacioPermesa()) ? resource.getUnitatAgregacioMax() : null);
         indicadorMaxEntity.setRol(IndicadorRolEnum.MAXIM);
         if (Objects.isNull(indicadorMaxEntity.getIndicadorId()) ||
                 !Objects.equals(indicadorMaxEntity.getIndicadorId(), resource.getIndicadorMax().getId())) {

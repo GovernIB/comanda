@@ -147,7 +147,8 @@ public class ValidTaulaWidgetValidatorTest {
     }
 
     @Test
-    void testInvalidDifferentUnits() {
+    void testValidDifferentUnits() {
+        // FetRepositoryDialect suporta diferents unitats d'agregació mitjançant UNION ALL.
         EstadisticaTaulaWidget widget = newWidget();
 
         IndicadorTaula ind1 = newColumna(1L, "Visites", TableColumnsEnum.AVERAGE);
@@ -157,6 +158,32 @@ public class ValidTaulaWidgetValidatorTest {
         ind2.setUnitatAgregacio(PeriodeUnitat.MES);
 
         widget.setColumnes(Arrays.asList(ind1, ind2));
+
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testValidMaxMinDifferentUnitsAndNullUnit() {
+        EstadisticaTaulaWidget widget = newWidget();
+
+        IndicadorTaula ind1 = newColumna(1L, "Màxim per defecte", TableColumnsEnum.MAX);
+        IndicadorTaula ind2 = newColumna(2L, "Mínim mensual", TableColumnsEnum.MIN);
+        ind2.setUnitatAgregacio(PeriodeUnitat.MES);
+        IndicadorTaula ind3 = newColumna(3L, "Mitjana diària", TableColumnsEnum.AVERAGE);
+        ind3.setUnitatAgregacio(PeriodeUnitat.DIA);
+
+        widget.setColumnes(Arrays.asList(ind1, ind2, ind3));
+
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidAverageWithoutUnit() {
+        EstadisticaTaulaWidget widget = newWidget();
+
+        IndicadorTaula ind1 = newColumna(1L, "Visites", TableColumnsEnum.AVERAGE);
+
+        widget.setColumnes(Arrays.asList(ind1));
 
         assertFalse(validator.isValid(widget, context));
     }

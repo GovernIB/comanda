@@ -4,7 +4,6 @@ import es.caib.comanda.estadistica.back.intf.validation.ValidGraficWidget;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTaula;
-import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaGraficWidget;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,16 +13,13 @@ import javax.validation.ConstraintValidator;
 import javax.validation.ConstraintValidatorContext;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 @Slf4j
 @RequiredArgsConstructor
 public class ValidGraficWidgetValidator extends ValidWidgetValidator implements ConstraintValidator<ValidGraficWidget, EstadisticaGraficWidget> {
 
     private static final String MSG_CAMP_OBLIGATORI = "es.caib.comanda.estadistica.back.validation.ValidGraficWidgetValidator.campObligatori";
-    private static final String MSG_DIFERENTS_UNITATS = "es.caib.comanda.estadistica.back.validation.ValidGraficWidgetValidator.indicadorsInfo.unitatAgregacio.diferents";
     private static final String MSG_PERCENTATGE_MIX = "es.caib.comanda.estadistica.back.validation.ValidGraficWidgetValidator.indicadorsInfo.agregacio.percentatgeMix";
 
     private final MessageSource messageSource;
@@ -87,12 +83,6 @@ public class ValidGraficWidgetValidator extends ValidWidgetValidator implements 
                 addConstraintViolation(context, MSG_PERCENTATGE_MIX, "agregacioMax");
                 isValid = false;
             }
-
-            if (TableColumnsEnum.AVERAGE.equals(widget.getAgregacio()) && TableColumnsEnum.AVERAGE.equals(widget.getAgregacioMax())
-                    && widget.getUnitatAgregacio() != null && !widget.getUnitatAgregacio().equals(widget.getUnitatAgregacioMax())) {
-                addConstraintViolation(context, MSG_DIFERENTS_UNITATS, "unitatAgregacioMax");
-                isValid = false;
-            }
         }
 
         return isValid;
@@ -111,19 +101,6 @@ public class ValidGraficWidgetValidator extends ValidWidgetValidator implements 
             isValid.set(validateField(ind.getTitol() != null && !ind.getTitol().isEmpty(), context, "indicadorsInfo[" + i + "].titol", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(ind.getAgregacio() != null, context, "indicadorsInfo[" + i + "].agregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(!TableColumnsEnum.AVERAGE.equals(ind.getAgregacio()) || ind.getUnitatAgregacio() != null, context, "indicadorsInfo[" + i + "].unitatAgregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
-        }
-
-        Map<PeriodeUnitat, List<IndicadorTaula>> groupedAvgIndicadors = widget.getIndicadorsInfo().stream()
-                .filter(ind -> TableColumnsEnum.AVERAGE.equals(ind.getAgregacio()))
-                .filter(ind -> ind.getUnitatAgregacio() != null) // Garantir que la unitat no és null
-                .collect(Collectors.groupingBy(IndicadorTaula::getUnitatAgregacio));
-
-        if (groupedAvgIndicadors.size() > 1) {
-            groupedAvgIndicadors.values().stream()
-                    .flatMap(List::stream)
-                    .forEach(ind -> addConstraintViolation(context, MSG_DIFERENTS_UNITATS,
-                        "indicadorsInfo[" + widget.getIndicadorsInfo().indexOf(ind) + "].unitatAgregacio"));
-            isValid.set(false);
         }
 
         boolean hasPercentage = widget.getIndicadorsInfo().stream().anyMatch(ind -> TableColumnsEnum.PERCENTAGE.equals(ind.getAgregacio()));

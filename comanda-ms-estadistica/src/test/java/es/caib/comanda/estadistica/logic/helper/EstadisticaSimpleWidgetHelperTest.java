@@ -128,6 +128,20 @@ class EstadisticaSimpleWidgetHelperTest {
     }
 
     @Test
+    @DisplayName("upsertIndicadorTaula: MAX amb unitat MES desa la unitat; FINAL amb unitat MES la deixa a null")
+    void upsertIndicadorTaula_unitatAgregacioSegonsAgregacio() {
+        entity.setIndicadorInfo(new IndicadorTaulaEntity());
+        resource.setTipusIndicador(TableColumnsEnum.MAX);
+        resource.setPeriodeIndicador(PeriodeUnitat.MES);
+        estadisticaSimpleWidgetHelper.upsertIndicadorTaula(entity, resource);
+        assertThat(entity.getIndicadorInfo().getUnitatAgregacio()).isEqualTo(PeriodeUnitat.MES);
+
+        resource.setTipusIndicador(TableColumnsEnum.FINAL);
+        estadisticaSimpleWidgetHelper.upsertIndicadorTaula(entity, resource);
+        assertThat(entity.getIndicadorInfo().getUnitatAgregacio()).isNull();
+    }
+
+    @Test
     @DisplayName("upsertIndicadorTaula: no busca l'indicador al repositori quan el resource no en té")
     void upsertIndicadorTaula_quanResourceNoTeIndicador_llavorsNoBuscaAlRepositori() {
         // Arrange
