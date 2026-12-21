@@ -50,3 +50,30 @@ export function extractItems(body: any): any[] {
     }
     return [];
 }
+
+/**
+ * Builds a DB-side springFilter (turkraft spring-filter 2.x syntax, `~` = LIKE, `*` = `%`) matching
+ * any TEST_CODE_PREFIXES prefix on the given resource-local columns. The backend lowercases LIKE operands
+ * and `_` is a single-char LIKE wildcard, so this may over-match slightly; `matchesTestPrefix` is the
+ * authoritative client-side gate.
+ */
+export function prefixLikeFilter(fields: readonly string[]): string {
+    return fields
+        .flatMap((field) => TEST_CODE_PREFIXES.map((prefix) => `${field} ~ '${prefix}*'`))
+        .join(' or ');
+}
+
+/**
+ * Returns the first value among `fields` (top-level, inspected independently) that starts with a
+ * test prefix, or `undefined` when none do.
+ */
+export function matchesTestPrefix(item: any, fields: readonly string[]): string | undefined {
+    if (!item || typeof item !== 'object') return undefined;
+    for (const field of fields) {
+        const value = item[field];
+        if (typeof value === 'string' && TEST_CODE_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+            return value;
+        }
+    }
+    return undefined;
+}

@@ -1,35 +1,13 @@
+import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { createAuditLogger } from '../utils/auditLogger';
-import { isTestEntity, extractItems } from '../utils/sweeperHelpers';
+import { isTestEntity, extractItems, matchesTestPrefix } from '../utils/sweeperHelpers';
+import { SWEEP_TARGETS, type SweepTarget } from './sweepTargets';
 
 const audit = createAuditLogger('GlobalCleanupAudit');
 
-/**
- * Known maintenance resource endpoints ordered with child/dependent entities FIRST
- * so explicit `npm run test:cleanup-purge` runs avoid FK constraint violations.
- */
-const BASE_RESOURCE_ENDPOINTS: ReadonlyArray<{ name: string; endpoint: string }> = [
-    // 1. Child / dependent association entities
-    { name: 'EntornApp', endpoint: 'api/entornApps' },
-    { name: 'AlarmaConfig', endpoint: 'api/alarmaConfigs' },
-    { name: 'DimensioValor', endpoint: 'api/dimensioValors' },
-
-    // 2. Core entities
-    { name: 'Entorn', endpoint: 'api/entorns' },
-    { name: 'App', endpoint: 'api/apps' },
-    { name: 'Dimensions', endpoint: 'api/dimensions' },
-    { name: 'Entitats', endpoint: 'api/entitats' },
-    { name: 'Indicadors', endpoint: 'api/indicadors' },
-    { name: 'EstadisticaWidget', endpoint: 'api/estadisticaWidgets' },
-    { name: 'Plantilla', endpoint: 'api/plantilla' },
-    { name: 'Paletes', endpoint: 'api/paleta' },
-    { name: 'Avisos', endpoint: 'api/avisos' },
-    { name: 'Parametres', endpoint: 'api/parametres' },
-    { name: 'Dashboards', endpoint: 'api/dashboards' },
-];
-
-// Unpaged collection reads can be large/slow on shared environments, so the audit uses its own
-// per-request timeout (default 2 min) instead of the 20s action timeout.
+// Unpaged collection reads (targets without a `sweep` query) can be large/slow on shared environments,
+// so the audit uses its own per-request timeout (default 2 min) instead of the 20s action timeout.
 const scanTimeout = Number(process.env.E2E_AUDIT_SCAN_TIMEOUT) || 120_000;
 const TEST_TIMEOUT_BUFFER_MS = 60_000;
 
@@ -38,7 +16,7 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
         adminRequest,
     }) => {
         // Worst case: every endpoint consumes one full scan timeout (a timeout skips the fallback GETs).
-        test.setTimeout(BASE_RESOURCE_ENDPOINTS.length * scanTimeout + TEST_TIMEOUT_BUFFER_MS);
+        test.setTimeout(SWEEP_TARGETS.length * scanTimeout + TEST_TIMEOUT_BUFFER_MS);
 
         // Default behavior:
         // - isPurgeEnabled = false (purge only when E2E_PURGE_LEFTOVERS === 'true', e.g. `npm run test:cleanup-purge`)
@@ -57,35 +35,28 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
         }> = [];
 
         const skippedResources: Array<{ resource: string; endpoint: string; reason: string }> = [];
+        const reportOnlySkips: Array<{ resource: string; endpoint: string; count: number }> = [];
 
-        for (const res of BASE_RESOURCE_ENDPOINTS) {
+        for (const res of SWEEP_TARGETS) {
             try {
-                audit.tentative(`Scanning endpoint for leftover test records: ${res.endpoint} (unpaged)`);
-                let response = await adminRequest.get(`${res.endpoint}?page=UNPAGED`, { timeout: scanTimeout });
-                if (!response.ok()) {
-                    response = await adminRequest.get(`${res.endpoint}?size=1000`, { timeout: scanTimeout });
-                    if (!response.ok()) {
-                        response = await adminRequest.get(res.endpoint, { timeout: scanTimeout });
-                    }
-                }
-
-                if (!response.ok()) {
-                    const reason = `HTTP ${response.status()} on all read attempts`;
-                    skippedResources.push({ resource: res.name, endpoint: res.endpoint, reason });
-                    audit.failure(`Could not scan endpoint ${res.endpoint}: ${reason}`);
+                const scan = await fetchSweepCandidates(adminRequest, res);
+                if (!scan.ok) {
+                    skippedResources.push({ resource: res.name, endpoint: res.endpoint, reason: scan.reason });
+                    audit.failure(`Could not scan endpoint ${res.endpoint}: ${scan.reason}`);
                     continue;
                 }
 
-                const json = await response.json().catch(() => null);
-                const items = extractItems(json);
-                const testItems = items.filter(isTestEntity);
+                const testItems = scan.items
+                    .map((item) => ({ item, match: res.sweep ? matchesTestPrefix(item, res.sweep.matchFields) : undefined }))
+                    .filter(({ item, match }) => (res.sweep ? match !== undefined : isTestEntity(item)));
 
                 if (testItems.length === 0) {
                     audit.success(`Resource '${res.name}' is clean (0 stranded test records).`);
                 } else {
-                    for (const item of testItems) {
+                    const isReportOnly = res.purge === 'report-only';
+                    for (const { item, match } of testItems) {
                         const id = item.id ?? item.codi;
-                        const identifier = item.codi || item.nom || item.titol || String(id);
+                        const identifier = match ?? (item.codi || item.nom || item.titol || String(id));
                         audit.cleanupLeftover({
                             id,
                             code: identifier,
@@ -93,15 +64,12 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
                         });
 
                         let purged = false;
-                        if (isPurgeEnabled) {
+                        if (isPurgeEnabled && !isReportOnly) {
                             audit.tentative(
                                 `Attempting automated purge of stranded record '${identifier}' (ID: ${id}) via DELETE ${res.endpoint}/${id}`
                             );
-                            let delRes = await adminRequest.delete(`${res.endpoint}/${id}`);
-                            if (!delRes.ok() && (res.name === 'AlarmaConfig' || res.endpoint === 'api/alarmaConfigs')) {
-                                delRes = await adminRequest.post(`api/alarmaConfigs/${id}/artifacts/action/delete_alarmaConfig`);
-                            }
-                            if (delRes.ok() || delRes.status() === 204 || delRes.status() === 404) {
+                            const delRes = await adminRequest.delete(`${res.endpoint}/${id}`);
+                            if (delRes.ok() || delRes.status() === 404) {
                                 purged = true;
                                 audit.cleanupPurged({
                                     id,
@@ -122,6 +90,13 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
                             identifier,
                             purged,
                         });
+                    }
+
+                    if (isPurgeEnabled && isReportOnly) {
+                        reportOnlySkips.push({ resource: res.name, endpoint: res.endpoint, count: testItems.length });
+                        audit.cleanupAlert(
+                            `Resource '${res.name}' has ${testItems.length} stranded test record(s) but will NOT be swept because it is marked as report-only (this may be due to permission constraints). Manual action is required.`
+                        );
                     }
                 }
             } catch (err: any) {
@@ -156,6 +131,16 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
             );
         }
 
+        if (reportOnlySkips.length > 0) {
+            console.warn(
+                `\n[AUDIT:GLOBAL_SCAN:REPORT_ONLY] ${reportOnlySkips.length} resource(s) with stranded test records were NOT swept because they are marked as report-only (this may be due to permission constraints; manual action is required):`
+            );
+            for (const skip of reportOnlySkips) {
+                console.warn(`  - [${skip.resource}] endpoint=${skip.endpoint} stranded=${skip.count}`);
+            }
+            console.warn('');
+        }
+
         if (skippedResources.length > 0) {
             console.warn(
                 `\n[AUDIT:GLOBAL_SCAN:INCOMPLETE] ${skippedResources.length} resource(s) could NOT be scanned (their cleanliness is unknown):`
@@ -182,3 +167,43 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
         }
     });
 });
+
+type SweepScanResult = { ok: true; items: any[] } | { ok: false; reason: string };
+
+/**
+ * Option B (`target.sweep` defined): a single DB-filtered request. It deliberately does NOT fall back to an
+ * unpaged read when rejected, so a broken filter surfaces as an incomplete scan instead of silently paying
+ * the full-table cost.
+ * Option A (default): unpaged read, then `size=1000`, then the bare endpoint.
+ * The backend only runs the query when paging info is present, hence `page=UNPAGED` on filtered reads too.
+ */
+async function fetchSweepCandidates(
+    adminRequest: APIRequestContext,
+    target: SweepTarget
+): Promise<SweepScanResult> {
+    let response;
+    if (target.sweep) {
+        audit.tentative(`Scanning endpoint for leftover test records: ${target.endpoint} (filter: ${target.sweep.filter})`);
+        response = await adminRequest.get(target.endpoint, {
+            params: { filter: target.sweep.filter, page: 'UNPAGED' },
+            timeout: scanTimeout,
+        });
+        if (!response.ok()) {
+            return { ok: false, reason: `HTTP ${response.status()} on filtered sweep query` };
+        }
+    } else {
+        audit.tentative(`Scanning endpoint for leftover test records: ${target.endpoint} (unpaged)`);
+        response = await adminRequest.get(`${target.endpoint}?page=UNPAGED`, { timeout: scanTimeout });
+        if (!response.ok()) {
+            response = await adminRequest.get(`${target.endpoint}?size=1000`, { timeout: scanTimeout });
+            if (!response.ok()) {
+                response = await adminRequest.get(target.endpoint, { timeout: scanTimeout });
+            }
+        }
+        if (!response.ok()) {
+            return { ok: false, reason: `HTTP ${response.status()} on all read attempts` };
+        }
+    }
+    const json = await response.json().catch(() => null);
+    return { ok: true, items: extractItems(json) };
+}
