@@ -1,0 +1,15 @@
+# Playwright artifacts
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+.auth/
+/playwright/.auth/
+*.token.txt
+*.tmp.*
+
+# Secrets & local environment files
+.env
+.env.*
+!.env.example
