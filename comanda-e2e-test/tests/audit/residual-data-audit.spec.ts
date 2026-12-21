@@ -42,10 +42,10 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
 
         // Default behavior:
         // - isPurgeEnabled = false (purge only when E2E_PURGE_LEFTOVERS === 'true', e.g. `npm run test:cleanup-purge`)
-        // - isStrictAudit = false (warn without failing or deleting by default so failed runs stay inspectable in DB;
-        //   set E2E_STRICT_AUDIT=true in CI if stranded records should fail the build)
+        // - isStrictAudit = true (opt out with E2E_STRICT_AUDIT=false): fail the test when stranded records remain
+        //   or any resource could not be scanned. Strict mode never deletes, so failed runs stay inspectable in DB.
         const isPurgeEnabled = process.env.E2E_PURGE_LEFTOVERS === 'true';
-        const isStrictAudit = process.env.E2E_STRICT_AUDIT === 'true';
+        const isStrictAudit = process.env.E2E_STRICT_AUDIT !== 'false';
         audit.start('Residual Test Data Global Scan', 'COM_ADMIN');
 
         const strandedRecords: Array<{
@@ -167,12 +167,13 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
         }
 
         if (isStrictAudit) {
+            // Soft assertions so both problems are reported in one run (a hard expect would hide the second).
             const unpurged = strandedRecords.filter((r) => !r.purged);
-            expect(
+            expect.soft(
                 unpurged,
                 `Detected ${unpurged.length} unpurged stranded test record(s).`
             ).toHaveLength(0);
-            expect(
+            expect.soft(
                 skippedResources,
                 `${skippedResources.length} resource(s) could not be scanned: ${skippedResources
                     .map((r) => r.endpoint)
