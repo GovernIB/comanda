@@ -28,10 +28,18 @@ const BASE_RESOURCE_ENDPOINTS: ReadonlyArray<{ name: string; endpoint: string }>
     { name: 'Dashboards', endpoint: 'api/dashboards' },
 ];
 
+// Unpaged collection reads can be large/slow on shared environments, so the audit uses its own
+// per-request timeout (default 2 min) instead of the 20s action timeout.
+const scanTimeout = Number(process.env.E2E_AUDIT_SCAN_TIMEOUT) || 120_000;
+const TEST_TIMEOUT_BUFFER_MS = 60_000;
+
 test.describe('Global Residual Test Data Audit & Sweeper', () => {
     test('Scan all maintenance resources for stranded test records (QA_*, E2E_*, UK_*)', async ({
         adminRequest,
     }) => {
+        // Worst case: every endpoint consumes one full scan timeout (a timeout skips the fallback GETs).
+        test.setTimeout(BASE_RESOURCE_ENDPOINTS.length * scanTimeout + TEST_TIMEOUT_BUFFER_MS);
+
         // Default behavior:
         // - isPurgeEnabled = false (purge only when E2E_PURGE_LEFTOVERS === 'true', e.g. `npm run test:cleanup-purge`)
         // - isStrictAudit = false (warn without failing or deleting by default so failed runs stay inspectable in DB;
@@ -48,18 +56,23 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
             purged: boolean;
         }> = [];
 
+        const skippedResources: Array<{ resource: string; endpoint: string; reason: string }> = [];
+
         for (const res of BASE_RESOURCE_ENDPOINTS) {
             try {
                 audit.tentative(`Scanning endpoint for leftover test records: ${res.endpoint} (unpaged)`);
-                let response = await adminRequest.get(`${res.endpoint}?page=UNPAGED`);
+                let response = await adminRequest.get(`${res.endpoint}?page=UNPAGED`, { timeout: scanTimeout });
                 if (!response.ok()) {
-                    response = await adminRequest.get(`${res.endpoint}?size=1000`);
+                    response = await adminRequest.get(`${res.endpoint}?size=1000`, { timeout: scanTimeout });
                     if (!response.ok()) {
-                        response = await adminRequest.get(res.endpoint);
+                        response = await adminRequest.get(res.endpoint, { timeout: scanTimeout });
                     }
                 }
 
                 if (!response.ok()) {
+                    const reason = `HTTP ${response.status()} on all read attempts`;
+                    skippedResources.push({ resource: res.name, endpoint: res.endpoint, reason });
+                    audit.failure(`Could not scan endpoint ${res.endpoint}: ${reason}`);
                     continue;
                 }
 
@@ -112,6 +125,11 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
                     }
                 }
             } catch (err: any) {
+                skippedResources.push({
+                    resource: res.name,
+                    endpoint: res.endpoint,
+                    reason: String(err?.message ?? err).split('\n')[0],
+                });
                 audit.failure(`Scan error on endpoint ${res.endpoint}`, err);
             }
         }
@@ -132,10 +150,20 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
                     '  -> Records were preserved for debugging. Run `npm run test:cleanup-purge` when ready to purge orphaned test data.\n'
                 );
             }
-        } else {
+        } else if (skippedResources.length === 0) {
             console.log(
                 '\n[AUDIT:GLOBAL_SCAN:SUMMARY] ✓ All scanned resources are 100% clean of stranded test data.\n'
             );
+        }
+
+        if (skippedResources.length > 0) {
+            console.warn(
+                `\n[AUDIT:GLOBAL_SCAN:INCOMPLETE] ${skippedResources.length} resource(s) could NOT be scanned (their cleanliness is unknown):`
+            );
+            for (const skipped of skippedResources) {
+                console.warn(`  - [${skipped.resource}] endpoint=${skipped.endpoint} reason=${skipped.reason}`);
+            }
+            console.warn('');
         }
 
         if (isStrictAudit) {
@@ -143,6 +171,12 @@ test.describe('Global Residual Test Data Audit & Sweeper', () => {
             expect(
                 unpurged,
                 `Detected ${unpurged.length} unpurged stranded test record(s).`
+            ).toHaveLength(0);
+            expect(
+                skippedResources,
+                `${skippedResources.length} resource(s) could not be scanned: ${skippedResources
+                    .map((r) => r.endpoint)
+                    .join(', ')}`
             ).toHaveLength(0);
         }
     });
