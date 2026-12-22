@@ -1,7 +1,9 @@
 package es.caib.comanda.tasques.back.controller;
 
 import es.caib.comanda.ms.back.error.GlobalExceptionHandler;
+import es.caib.comanda.ms.back.util.ResourceServiceLocator;
 import es.caib.comanda.ms.logic.intf.permission.ResourcePermissions;
+import es.caib.comanda.ms.logic.intf.service.PermissionEvaluatorService;
 import es.caib.comanda.ms.logic.intf.service.ReadonlyResourceService;
 import es.caib.comanda.ms.logic.intf.service.ResourceApiService;
 import es.caib.comanda.tasques.logic.intf.model.Tasca;
@@ -67,9 +69,12 @@ class TascaControllerIT {
     @MockBean
     private org.springframework.context.MessageSource messageSource;
 
+    @MockBean
+    private PermissionEvaluatorService permissionEvaluatorService;
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import({TascaController.class, GlobalExceptionHandler.class})
+    @Import({TascaController.class, GlobalExceptionHandler.class, ResourceServiceLocator.class})
     static class TestWebMvcApp {
     }
 

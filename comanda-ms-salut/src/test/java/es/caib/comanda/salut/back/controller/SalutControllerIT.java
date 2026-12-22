@@ -1,5 +1,6 @@
 package es.caib.comanda.salut.back.controller;
 
+import es.caib.comanda.ms.back.util.ResourceServiceLocator;
 import es.caib.comanda.ms.logic.intf.permission.ResourcePermissions;
 import es.caib.comanda.ms.logic.intf.service.ReadonlyResourceService;
 import es.caib.comanda.ms.logic.intf.service.ResourceApiService;
@@ -57,7 +58,7 @@ class SalutControllerIT {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import(SalutController.class)
+    @Import({SalutController.class, ResourceServiceLocator.class})
     static class TestWebMvcApp {
     }
 

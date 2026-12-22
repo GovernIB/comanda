@@ -2,7 +2,9 @@ package es.caib.comanda.avisos.back.controller;
 
 import es.caib.comanda.avisos.logic.intf.model.Avis;
 import es.caib.comanda.ms.back.error.GlobalExceptionHandler;
+import es.caib.comanda.ms.back.util.ResourceServiceLocator;
 import es.caib.comanda.ms.logic.intf.permission.ResourcePermissions;
+import es.caib.comanda.ms.logic.intf.service.PermissionEvaluatorService;
 import es.caib.comanda.ms.logic.intf.service.ReadonlyResourceService;
 import es.caib.comanda.ms.logic.intf.service.ResourceApiService;
 import org.junit.jupiter.api.Test;
@@ -62,9 +64,12 @@ class AvisControllerIT {
     @MockBean
     private org.springframework.context.MessageSource messageSource;
 
+    @MockBean
+    private PermissionEvaluatorService permissionEvaluatorService;
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
-    @Import({AvisController.class, GlobalExceptionHandler.class})
+    @Import({AvisController.class, GlobalExceptionHandler.class, ResourceServiceLocator.class})
     static class TestWebMvcApp {
     }
 
