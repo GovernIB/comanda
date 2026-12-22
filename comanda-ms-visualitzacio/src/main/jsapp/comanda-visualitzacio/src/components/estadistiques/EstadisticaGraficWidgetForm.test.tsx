@@ -56,11 +56,22 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('reactlib', () => ({
-    FormField: ({ name, disabled, required }: { name: string; disabled?: boolean; required?: boolean }) => (
+    FormField: ({
+        name,
+        disabled,
+        required,
+        hiddenEnumValues,
+    }: {
+        name: string;
+        disabled?: boolean;
+        required?: boolean;
+        hiddenEnumValues?: string[];
+    }) => (
         <div
             data-testid={`field-${name}`}
             data-disabled={disabled ? 'true' : 'false'}
             data-required={required ? 'true' : 'false'}
+            data-hidden-enum-values={(hiddenEnumValues ?? []).join(',')}
         >
             {name}
         </div>
@@ -99,7 +110,23 @@ vi.mock('../ColorPaletteSelector', () => ({
 }));
 
 vi.mock('./ColumnesTable.tsx', () => ({
-    default: ({ name }: { name: string }) => <div data-testid={`columnes-table-${name}`}>{name}</div>,
+    default: ({
+        name,
+        hiddenAgregacioValues,
+        hiddenUnitatValues,
+    }: {
+        name: string;
+        hiddenAgregacioValues?: string[];
+        hiddenUnitatValues?: string[];
+    }) => (
+        <div
+            data-testid={`columnes-table-${name}`}
+            data-hidden-agregacio-values={(hiddenAgregacioValues ?? []).join(',')}
+            data-hidden-unitat-values={(hiddenUnitatValues ?? []).join(',')}
+        >
+            {name}
+        </div>
+    ),
 }));
 
 vi.mock('../FormFieldCustomAdvancedSearch', () => ({
@@ -149,6 +176,30 @@ describe('EstadisticaGraficWidgetForm', () => {
         expect(screen.getByTestId('field-colorVora')).toBeInTheDocument();
         expect(screen.getByTestId('field-unitatAgregacio')).toHaveAttribute('data-disabled', 'true');
         expect(screen.getByTestId('widget-preview')).toHaveTextContent('GRAFIC - Títol del gràfic');
+    });
+
+    it.each([
+        ['MIN', 'false', 'false'],
+        ['MAX', 'false', 'false'],
+        ['AVERAGE', 'false', 'true'],
+        ['INITIAL', 'true', 'false'],
+    ])('EstadisticaGraficWidgetForm_ambAgregacio%s_unitatAgregacioDisabled%s_required%s', (agregacio, disabled, required) => {
+        // La unitat s'habilita per AVERAGE, MAX i MIN, però només és obligatòria per AVERAGE.
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR',
+                agregacio,
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+
+        const field = screen.getByTestId('field-unitatAgregacio');
+        expect(field).toHaveAttribute('data-disabled', disabled);
+        expect(field).toHaveAttribute('data-required', required);
     });
 
     it('EstadisticaGraficWidgetForm_quanEsVarisIndicadors_mostraLaTaulaDIndicadors', () => {
@@ -293,5 +344,90 @@ describe('EstadisticaGraficWidgetForm', () => {
         expect(screen.getByTestId('field-gaugeMax')).toBeInTheDocument();
         expect(screen.queryByTestId('advanced-search-indicadorMax')).not.toBeInTheDocument();
         expect(screen.queryByTestId('field-tipusValors')).not.toBeInTheDocument();
+    });
+
+    it('EstadisticaGraficWidgetForm_amagaTipusGraficNoSuportats', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 } },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+
+        expect(screen.getByTestId('field-tipusGrafic')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'SCATTER_CHART,HEATMAP_CHART'
+        );
+    });
+
+    it('EstadisticaGraficWidgetForm_quanEsPieOGauge_amagaDifferenceAAgregacionsITaula', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'PIE_CHART',
+                tipusDades: 'VARIS_INDICADORS',
+                tempsAgrupacio: 'DIA',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('columnes-table-indicadorsInfo')).toHaveAttribute(
+            'data-hidden-agregacio-values',
+            'FIRST_SEEN,LAST_SEEN,DIFFERENCE'
+        );
+        expect(screen.getByTestId('columnes-table-indicadorsInfo')).toHaveAttribute(
+            'data-hidden-unitat-values',
+            'SETMANA,MES,TRIMESTRE,ANY'
+        );
+        unmount();
+
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'GAUGE_CHART',
+                tipusDades: 'DOS_INDICADORS',
+                agregacio: 'AVERAGE',
+                agregacioMax: 'MAX',
+                tempsAgrupacio: 'DIA',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('field-agregacio')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'FIRST_SEEN,LAST_SEEN,DIFFERENCE,PERCENTAGE'
+        );
+        expect(screen.getByTestId('field-agregacioMax')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'FIRST_SEEN,LAST_SEEN,DIFFERENCE,PERCENTAGE'
+        );
+        expect(screen.getByTestId('field-unitatAgregacio')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'SETMANA,MES,TRIMESTRE,ANY'
+        );
+        expect(screen.getByTestId('field-unitatAgregacioMax')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'SETMANA,MES,TRIMESTRE,ANY'
+        );
+    });
+
+    it('EstadisticaGraficWidgetForm_quanSActivaAgruparPerDimensio_noAmagaCapUnitatAgregacio', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agregacio: 'AVERAGE',
+                tempsAgrupacio: 'DIA',
+                agruparPerDimensioDescomposicio: true,
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+
+        expect(screen.getByTestId('field-unitatAgregacio')).toHaveAttribute('data-hidden-enum-values', '');
     });
 });

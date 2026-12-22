@@ -1233,11 +1233,11 @@ const translationEs: translationResourcesType = {
                 any: "Año",
                 help: {
                     tipusIndicador: "Si en el período seleccionado hay más de un valor, indica cómo deben combinarse para obtener el valor final (por ejemplo, sumándolos o calculando su media).",
-                    periodeIndicador: "Cuando se calcula una media, indica cada cuánto tiempo se toma un valor para calcularla (por ejemplo, cada día o cada semana).",
+                    periodeIndicador: "Cuando se calcula una media, un máximo o un mínimo, indica cada cuánto tiempo se toma un valor (por ejemplo, cada día o cada semana).",
                     tipusDades: "Indica si el gráfico mostrará un único dato, un dato desglosado por otro criterio, dos datos para compararlos, o varios datos a la vez.",
                     tempsAgrupacio: "Indica cada cuánto tiempo se agrupan los valores para dibujar el gráfico (por ejemplo, por día, por semana o por mes).",
                     agregacio: "Si en un mismo intervalo hay más de un valor, indica cómo deben combinarse (por ejemplo, sumándolos o calculando su media).",
-                    unitatAgregacio: "Cuando se calcula una media, indica cada cuánto tiempo se toma un valor para calcularla.",
+                    unitatAgregacio: "Cuando se calcula una media, un máximo o un mínimo, indica cada cuánto tiempo se toma un valor. Si se deja vacío, se utiliza el valor de cada día.",
                     descomposicioDimensio: "Elija un criterio (por ejemplo, departamento o tipo de trámite) para desglosar el indicador en varias series dentro del mismo gráfico.",
                     agruparPerDimensioDescomposicio: "Si lo activa, el gráfico mostrará un único valor totalizado para cada valor de este criterio, sin evolución temporal. Si no lo activa, el gráfico mostrará la evolución en el tiempo del indicador, con una serie distinta para cada valor del criterio de desglose.",
                     dimensioAgrupacio: "Las filas de la tabla se generarán según este criterio: habrá una fila por cada valor distinto (por ejemplo, una fila por cada departamento). Es obligatorio.",
@@ -1289,6 +1289,7 @@ const translationEs: translationResourcesType = {
                 senseOrdenacio: "Sin ordenación",
                 direccioOrdenacio: "Dirección",
                 limitResultats: "Límite de resultados",
+                limitResultatsInvalid: "El límite de resultados debe ser mayor que 0",
             },
             atributsVisuals: {
                 title: "Atributos visuales",

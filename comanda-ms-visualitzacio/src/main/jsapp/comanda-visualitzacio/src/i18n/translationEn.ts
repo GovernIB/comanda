@@ -1233,11 +1233,11 @@ const translationEn: translationResourcesType = {
                 any: "Year",
                 help: {
                     tipusIndicador: "If there is more than one value in the selected period, this indicates how they should be combined to get the final value (for example, by adding them up or averaging them).",
-                    periodeIndicador: "When calculating an average, this indicates how often a value is taken to compute the average (for example, daily or weekly).",
+                    periodeIndicador: "When calculating an average, a maximum or a minimum, this indicates how often a value is taken (for example, daily or weekly).",
                     tipusDades: "Indicates whether the chart will show a single data item, a data item broken down by another criterion, two data items to compare, or several data items at once.",
                     tempsAgrupacio: "Indicates how often values are grouped to draw the chart (for example, daily, weekly or monthly).",
                     agregacio: "If there is more than one value in the same interval, this indicates how they should be combined (for example, by adding them up or averaging them).",
-                    unitatAgregacio: "When calculating an average, this indicates how often a value is taken to compute the average.",
+                    unitatAgregacio: "When calculating an average, a maximum or a minimum, this indicates how often a value is taken. If left empty, the value of each day is used.",
                     descomposicioDimensio: "Choose a criterion (for example, department or procedure type) to break down the indicator into several series within the same chart.",
                     agruparPerDimensioDescomposicio: "If enabled, the chart will show a single total value for each value of this criterion, with no time evolution. If disabled, the chart will show the indicator's evolution over time, with a separate series for each value of the breakdown criterion.",
                     dimensioAgrupacio: "The table rows are generated based on this criterion: there will be one row for each distinct value (for example, one row per department). It is required.",
@@ -1289,6 +1289,7 @@ const translationEn: translationResourcesType = {
                 senseOrdenacio: "No sorting",
                 direccioOrdenacio: "Direction",
                 limitResultats: "Result limit",
+                limitResultatsInvalid: "The result limit must be greater than 0",
             },
             atributsVisuals: {
                 title: "Visual attributes",

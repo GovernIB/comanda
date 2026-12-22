@@ -6,12 +6,13 @@ import GraficWidgetVisualization from './GraficWidgetVisualization';
 type MockAxis = { scaleType?: string; tickLabelInterval?: (value: unknown, index: number) => boolean };
 
 vi.mock('@mui/x-charts', () => ({
-    BarChart: ({margin, xAxis, yAxis, layout}: { margin?: { bottom?: number }; xAxis?: MockAxis[]; yAxis?: MockAxis[]; layout?: string }) => {
+    BarChart: ({margin, xAxis, yAxis, layout, series}: { margin?: { bottom?: number }; xAxis?: MockAxis[]; yAxis?: MockAxis[]; layout?: string; series?: { data: (number | null)[] }[] }) => {
         const bandAxis = xAxis?.find((axis) => axis.scaleType === 'band');
         return (
             <div
                 data-testid="bar-chart"
                 data-layout={layout}
+                data-series={JSON.stringify(series?.map((serie) => serie.data))}
                 data-x-scale-type={xAxis?.[0]?.scaleType}
                 data-y-scale-type={yAxis?.[0]?.scaleType}
                 data-margin-bottom={margin?.bottom}
@@ -21,11 +22,12 @@ vi.mock('@mui/x-charts', () => ({
             </div>
         );
     },
-    LineChart: ({margin, xAxis}: { margin?: { bottom?: number }; xAxis?: MockAxis[] }) => {
+    LineChart: ({margin, xAxis, series}: { margin?: { bottom?: number }; xAxis?: MockAxis[]; series?: { data: (number | null)[] }[] }) => {
         const bandAxis = xAxis?.find((axis) => axis.scaleType === 'band');
         return (
             <div
                 data-testid="line-chart"
+                data-series={JSON.stringify(series?.map((serie) => serie.data))}
                 data-margin-bottom={margin?.bottom}
                 data-band-tick-label-interval={bandAxis ? String(bandAxis.tickLabelInterval?.('x', 0)) : undefined}
             >
@@ -36,7 +38,7 @@ vi.mock('@mui/x-charts', () => ({
     PieChart: () => <div data-testid="pie-chart">PieChart</div>,
     ChartsTooltip: () => <div data-testid="charts-tooltip">Tooltip</div>,
     ChartsLegend: () => <div data-testid="charts-legend">Legend</div>,
-    SparkLineChart: () => <div data-testid="spark-line-chart">SparkLine</div>,
+    SparkLineChart: ({data}: { data?: number[] }) => <div data-testid="spark-line-chart" data-data={JSON.stringify(data)}>SparkLine</div>,
     Gauge: ({value, valueMin, valueMax, text, sx}: { value?: number; valueMin?: number; valueMax?: number; text?: (params: { value: number | null }) => string; sx?: () => Record<string, { fill?: string }> }) => {
         const style = sx ? sx() : undefined;
         const arcFill = style?.['& .valueArc']?.fill;
@@ -144,6 +146,70 @@ describe('GraficWidgetVisualization', () => {
         expect(chart.getAttribute('data-x-scale-type')).toBe(xScaleType);
         expect(chart.getAttribute('data-y-scale-type')).toBe(yScaleType);
     });
+
+    it.each<['BAR_CHART' | 'LINE_CHART', string]>([['BAR_CHART', 'bar-chart'], ['LINE_CHART', 'line-chart']])(
+        'GraficWidgetVisualization_ambFilaNull_%s_passaNullISeguixPassantZeroPerAZero',
+        (tipusGrafic, testId) => {
+            // Un període sense dades (null) ha de ser un buit; un "0" real segueix sent 0.
+            renderComponent(
+                <GraficWidgetVisualization
+                    titol="Gràfic"
+                    tipusGrafic={tipusGrafic}
+                    columnaAgregacio="agregacio"
+                    dades={[
+                        {agregacio: 'a', v: null},
+                        {agregacio: 'b', v: '0'},
+                        {agregacio: 'c', v: '5'},
+                    ]}
+                />
+            );
+
+            expect(JSON.parse(screen.getByTestId(testId).getAttribute('data-series') || 'null')).toEqual([[null, 0, 5]]);
+        }
+    );
+
+    it.each<['BAR_CHART' | 'LINE_CHART', string]>([['BAR_CHART', 'bar-chart'], ['LINE_CHART', 'line-chart']])(
+        'GraficWidgetVisualization_ambPrimeraFilaSenseClauDeSerie_%s_recullClausDeTotesLesFiles',
+        (tipusGrafic, testId) => {
+            // Jackson `non_null` omet propietats null del mapa, deixant la primera fila només amb la clau d'agrupació.
+            renderComponent(
+                <GraficWidgetVisualization
+                    titol="Gràfic"
+                    tipusGrafic={tipusGrafic}
+                    columnaAgregacio="agregacio"
+                    dades={[
+                        {agregacio: 'a'},
+                        {agregacio: 'b', v: '0'},
+                        {agregacio: 'c', v: '5'},
+                    ]}
+                />
+            );
+
+            expect(JSON.parse(screen.getByTestId(testId).getAttribute('data-series') || 'null')).toEqual([[null, 0, 5]]);
+        }
+    );
+
+    it.each<['BAR_CHART' | 'LINE_CHART', string]>([['BAR_CHART', 'bar-chart'], ['LINE_CHART', 'line-chart']])(
+        'GraficWidgetVisualization_ambMultiSerieSenseSegonaSerieALaPrimeraFila_%s_recullTotesLesSeries',
+        (tipusGrafic, testId) => {
+            renderComponent(
+                <GraficWidgetVisualization
+                    titol="Gràfic"
+                    tipusGrafic={tipusGrafic}
+                    columnaAgregacio="agregacio"
+                    dades={[
+                        {agregacio: 'a', v1: 10},
+                        {agregacio: 'b', v1: 20, v2: 5},
+                    ]}
+                />
+            );
+
+            expect(JSON.parse(screen.getByTestId(testId).getAttribute('data-series') || 'null')).toEqual([
+                [10, 20],
+                [null, 5],
+            ]);
+        }
+    );
 
     it('GraficWidgetVisualization_enModeLine_forcaMostrarTotesLesEtiquetesDeCategoria', () => {
         renderComponent(
@@ -314,6 +380,46 @@ describe('GraficWidgetVisualization', () => {
         );
 
         expect(screen.getByTestId('spark-line-chart')).toBeInTheDocument();
+    });
+
+    it('GraficWidgetVisualization_quanSparkLineTeValorsBuits_noElsMostraCom0', () => {
+        // Un període sense dades (null) no s'ha de pintar com a 0; un "0" real segueix sent 0.
+        renderComponent(
+            <GraficWidgetVisualization
+                titol="Gràfic sparkline"
+                tipusGrafic="SPARK_LINE_CHART"
+                columnaAgregacio="agrupacio"
+                dades={[
+                    {agrupacio: '1/1/2026', v: 5},
+                    {agrupacio: '2/1/2026', v: null},
+                    {agrupacio: '3/1/2026', v: 0},
+                    {agrupacio: '4/1/2026', v: 3},
+                ]}
+                mostrarVora={false}
+                ampleVora={1}
+            />
+        );
+
+        expect(screen.getByTestId('spark-line-chart')).toHaveAttribute('data-data', JSON.stringify([5, 0, 3]));
+    });
+
+    it('GraficWidgetVisualization_quanSparkLinePrimeraFilaOmetLaClau_recullClauDeFilesPosteriors', () => {
+        renderComponent(
+            <GraficWidgetVisualization
+                titol="Gràfic sparkline"
+                tipusGrafic="SPARK_LINE_CHART"
+                columnaAgregacio="agrupacio"
+                dades={[
+                    {agrupacio: '1/1/2026'},
+                    {agrupacio: '2/1/2026', v: 5},
+                    {agrupacio: '3/1/2026', v: 0},
+                ]}
+                mostrarVora={false}
+                ampleVora={1}
+            />
+        );
+
+        expect(screen.getByTestId('spark-line-chart')).toHaveAttribute('data-data', JSON.stringify([5, 0]));
     });
 
     it('GraficWidgetVisualization_quanEsRenderitzaEnModeScatter_mostraMissatgePendent', () => {

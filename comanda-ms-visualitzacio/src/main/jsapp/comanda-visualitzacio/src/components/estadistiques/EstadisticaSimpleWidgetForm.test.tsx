@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EstadisticaSimpleWidgetForm, { hasVisualOverrides } from './EstadisticaSimpleWidgetForm';
 
 const mocks = vi.hoisted(() => ({
     useFormContextMock: vi.fn(),
+    setFieldValueMock: vi.fn(),
     tMock: vi.fn((selector: any) =>
         selector({
             page: {
@@ -49,9 +50,28 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('reactlib', () => ({
-    FormField: ({ name, disabled }: { name: string; disabled?: boolean }) => (
-        <div data-testid={`field-${name}`} data-disabled={disabled ? 'true' : 'false'}>
+    FormField: ({
+        name,
+        disabled,
+        required,
+        onChange,
+    }: {
+        name: string;
+        disabled?: boolean;
+        required?: boolean;
+        onChange?: (value: unknown) => void;
+    }) => (
+        <div
+            data-testid={`field-${name}`}
+            data-disabled={disabled ? 'true' : 'false'}
+            data-required={required ? 'true' : 'false'}
+        >
             {name}
+            {onChange && (
+                <button type="button" onClick={() => onChange('FIRST_SEEN')}>
+                    {`setFirstSeen:${name}`}
+                </button>
+            )}
         </div>
     ),
     useFormContext: () => mocks.useFormContextMock(),
@@ -129,6 +149,38 @@ describe('EstadisticaSimpleWidgetForm', () => {
         expect(screen.getByTestId('field-colorVora')).toBeInTheDocument();
         expect(screen.getByTestId('field-ampleVora')).toBeInTheDocument();
         expect(screen.getByTestId('field-periodeIndicador')).toHaveAttribute('data-disabled', 'false');
+    });
+
+    it.each([
+        ['AVERAGE', 'false', 'true', 'false'],
+        ['MAX', 'false', 'false', 'false'],
+        ['MIN', 'false', 'false', 'false'],
+        ['SUM', 'true', 'false', 'false'],
+        ['FIRST_SEEN', 'true', 'false', 'true'],
+        ['LAST_SEEN', 'true', 'false', 'true'],
+    ])('EstadisticaSimpleWidgetForm_ambTipus%s_controlaPeriodeIComparacio', (tipusIndicador, periodeDisabled, periodeRequired, compararDisabled) => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, tipusIndicador },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaSimpleWidgetForm />);
+
+        expect(screen.getByTestId('field-periodeIndicador')).toHaveAttribute('data-disabled', periodeDisabled);
+        expect(screen.getByTestId('field-periodeIndicador')).toHaveAttribute('data-required', periodeRequired);
+        expect(screen.getByTestId('field-compararPeriodeAnterior')).toHaveAttribute('data-disabled', compararDisabled);
+    });
+
+    it('EstadisticaSimpleWidgetForm_enCanviarAFIRST_SEEN_desactivaCompararPeriodeAnterior', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, tipusIndicador: 'SUM', compararPeriodeAnterior: true },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaSimpleWidgetForm />);
+        fireEvent.click(screen.getByRole('button', { name: 'setFirstSeen:tipusIndicador' }));
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('compararPeriodeAnterior', false);
     });
 });
 

@@ -19,7 +19,7 @@ export interface SimpleWidgetVisualizationProps {
     titol?: string;
     descripcio?: string;
 
-    valor?: number | string;
+    valor?: number | string | null;
     unitat?: string;
     canviPercentual?: string;
     destacat?: boolean;
@@ -57,7 +57,7 @@ export interface SimpleWidgetVisualizationProps {
 const SimpleWidgetVisualization: React.FC<SimpleWidgetVisualizationProps> = (props) => {
     const {
         titol = '',
-        valor = 0,
+        valor,
         unitat = '',
         descripcio = '',
         canviPercentual = '',
@@ -102,10 +102,13 @@ const SimpleWidgetVisualization: React.FC<SimpleWidgetVisualizationProps> = (pro
     const iconBgColor = props.colorFonsIcona || 'transparent';
     const highlightTextColor = props.colorTextDestacat || '#004B99';
 
-    const parsedValue = (typeof valor === 'string' && valor.trim() !== '') ? Number(valor) : valor;
-    const formattedValue = typeof parsedValue === 'number' && !isNaN(parsedValue)
-        ? numberFormat(parsedValue, {}, currentLanguage)
-        : (typeof valor === 'string' ? valor : String(valor || ''));
+    const isEmptyValue = valor === undefined || valor === null || (typeof valor === 'string' && valor.trim() === '');
+    const parsedValue = !isEmptyValue && typeof valor === 'string' ? Number(valor) : valor;
+    const formattedValue = isEmptyValue
+        ? '—'
+        : (typeof parsedValue === 'number' && !isNaN(parsedValue)
+            ? numberFormat(parsedValue, {}, currentLanguage)
+            : String(valor));
 
     const snakeCaseIcona = camelToSnakeCase(icona);
 
@@ -158,14 +161,16 @@ const SimpleWidgetVisualization: React.FC<SimpleWidgetVisualizationProps> = (pro
                                         {formattedValue}
                                     </Typography>
                                 </Box>
-                                <Box sx={estils.contentText(preview)}>
-                                    <Typography sx={{
-                                        ...estils.unitText(preview),
-                                        fontSize: midaFontUnitats ? `${midaFontUnitats}px` : estils.unitText(preview).fontSize,
-                                    }}>
-                                        {unitat}
-                                    </Typography>
-                                </Box>
+                                {!isEmptyValue && unitat && (
+                                    <Box sx={estils.contentText(preview)}>
+                                        <Typography sx={{
+                                            ...estils.unitText(preview),
+                                            fontSize: midaFontUnitats ? `${midaFontUnitats}px` : estils.unitText(preview).fontSize,
+                                        }}>
+                                            {unitat}
+                                        </Typography>
+                                    </Box>
+                                )}
                             </>
                         )}
                     </Box>

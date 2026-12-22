@@ -9,6 +9,12 @@ import { columnesIndicador } from '../sharedAdvancedSearch/advancedSearchColumns
 import { useTranslation } from "react-i18next";
 import ColorPaletteSelector from "../ColorPaletteSelector";
 import ColumnesTable from "./ColumnesTable.tsx";
+import {
+    AGREGACIONS_AMB_UNITAT,
+    TIPUS_GRAFIC_NO_SUPORTATS,
+    getHiddenAgregacioValuesForGrafic,
+    getUnitatsSuperiorsATemps,
+} from './agregacions';
 import FormFieldCustomAdvancedSearch from '../FormFieldCustomAdvancedSearch';
 import { WidgetPreview } from "./WidgetPreview.tsx";
 
@@ -109,6 +115,16 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
         return [];
     }, [isPieTypeVisible, isScatterTypeVisible, isHeatTypeVisible, isBarTypeVisible, isLineTypeVisible, isSparkLineTypeVisible, isGaugeTypeVisible]);
 
+    const hiddenAgregacioValues = useMemo(
+        () => getHiddenAgregacioValuesForGrafic(chartType, dataType),
+        [chartType, dataType]
+    );
+    const aplicaTempsAgrupacio = !(isUnIndicadorAmbDescomposicio && data?.agruparPerDimensioDescomposicio === true);
+    const hiddenUnitatValues = useMemo(
+        () => (aplicaTempsAgrupacio ? getUnitatsSuperiorsATemps(data?.tempsAgrupacio) : []),
+        [aplicaTempsAgrupacio, data?.tempsAgrupacio]
+    );
+
     const handlePaletteChange = (newPalette: string[]) => {
         const paletteString = newPalette.join(',');
         apiRef.current?.setFieldValue('colorsPaleta', paletteString);
@@ -174,7 +190,7 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
             <>
                 <Grid size={12}><Divider sx={{ my: 1 }} >{t($ => $.page.widget.form.grafic)}</Divider></Grid>
                 {/* 1a fila: tipus de gràfic i tipus de dades */}
-                <Grid size={6}><FormField name="tipusGrafic" required/></Grid>
+                <Grid size={6}><FormField name="tipusGrafic" hiddenEnumValues={TIPUS_GRAFIC_NO_SUPORTATS} required/></Grid>
                 { isChartTypeSelected && (
                     <>
                         <Grid size={6}>
@@ -196,11 +212,16 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                                 </Grid>
                                 <Grid size={4}><FormField name="titolIndicador" required={false} /></Grid>
                                 <Grid size={2}>
-                                    <FormField name="agregacio" hiddenEnumValues={['FIRST_SEEN', 'LAST_SEEN']} required/>
+                                    <FormField name="agregacio" hiddenEnumValues={hiddenAgregacioValues} required/>
                                     <FieldHelp text={t($ => $.page.widget.form.help.agregacio)} />
                                 </Grid>
                                 <Grid size={2}>
-                                    <FormField name="unitatAgregacio" required={data.agregacio === 'AVERAGE'} disabled={data.agregacio !== 'AVERAGE'}/>
+                                    <FormField
+                                        name="unitatAgregacio"
+                                        hiddenEnumValues={hiddenUnitatValues}
+                                        required={data.agregacio === 'AVERAGE'}
+                                        disabled={!AGREGACIONS_AMB_UNITAT.includes(data.agregacio)}
+                                    />
                                     <FieldHelp text={t($ => $.page.widget.form.help.unitatAgregacio)} />
                                 </Grid>
                             </>
@@ -219,10 +240,15 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                                 </Grid>
                                 <Grid size={4}><FormField name="titolIndicadorMax" required={false} /></Grid>
                                 <Grid size={2}>
-                                    <FormField name="agregacioMax" hiddenEnumValues={['FIRST_SEEN', 'LAST_SEEN']} required/>
+                                    <FormField name="agregacioMax" hiddenEnumValues={hiddenAgregacioValues} required/>
                                 </Grid>
                                 <Grid size={2}>
-                                    <FormField name="unitatAgregacioMax" required={data.agregacioMax === 'AVERAGE'} disabled={data.agregacioMax !== 'AVERAGE'}/>
+                                    <FormField
+                                        name="unitatAgregacioMax"
+                                        hiddenEnumValues={hiddenUnitatValues}
+                                        required={data.agregacioMax === 'AVERAGE'}
+                                        disabled={!AGREGACIONS_AMB_UNITAT.includes(data.agregacioMax)}
+                                    />
                                 </Grid>
                                 <Grid size={4}>
                                     <FormField name="tipusValors" required/>
@@ -257,7 +283,8 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                                                label={t($ => $.page.widget.grafic.indicadors)}
                                                value={data.indicadorsInfo}
                                                mostrarUnitat={true}
-                                               hiddenAgregacioValues={['FIRST_SEEN', 'LAST_SEEN']}
+                                               hiddenAgregacioValues={hiddenAgregacioValues}
+                                               hiddenUnitatValues={hiddenUnitatValues}
                                                onChange={(value) => {
                                                    apiRef.current?.setFieldValue('indicadorsInfo', value);
                                                }}

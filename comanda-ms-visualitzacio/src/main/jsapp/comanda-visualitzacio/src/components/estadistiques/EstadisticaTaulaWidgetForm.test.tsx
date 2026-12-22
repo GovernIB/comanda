@@ -5,6 +5,12 @@ import EstadisticaTaulaWidgetForm, { TAULA_OVERRIDE_FIELDS, hasVisualOverrides }
 const mocks = vi.hoisted(() => ({
     useFormContextMock: vi.fn(),
     setFieldValueMock: vi.fn(),
+    columnesOnChange: undefined as undefined | ((value: any[]) => void),
+    limitResultatsProps: undefined as undefined | {
+        allowNegative?: boolean;
+        decimalScale?: number;
+        validator?: (value: any) => any;
+    },
     tMock: vi.fn((selector: any) =>
         selector({
             page: {
@@ -25,6 +31,7 @@ const mocks = vi.hoisted(() => ({
                         senseOrdenacio: 'Sense ordenacio',
                         direccioOrdenacio: 'Direccio',
                         limitResultats: 'Limit resultats',
+                        limitResultatsInvalid: 'El límit de resultats ha de ser major que 0',
                     },
                     atributsVisuals: {
                         colorText: 'Color text',
@@ -59,7 +66,22 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('reactlib', () => ({
-    FormField: ({ name }: { name: string }) => <div data-testid={`field-${name}`}>{name}</div>,
+    FormField: ({
+        name,
+        allowNegative,
+        decimalScale,
+        validator,
+    }: {
+        name: string;
+        allowNegative?: boolean;
+        decimalScale?: number;
+        validator?: (value: any) => any;
+    }) => {
+        if (name === 'limitResultats') {
+            mocks.limitResultatsProps = { allowNegative, decimalScale, validator };
+        }
+        return <div data-testid={`field-${name}`}>{name}</div>;
+    },
     useFormContext: () => mocks.useFormContextMock(),
 }));
 
@@ -90,11 +112,16 @@ vi.mock('./VisualAttributesPanel', () => ({
 }));
 
 vi.mock('./ColumnesTable', () => ({
-    default: ({ name }: { name: string }) => <div data-testid={`columnes-table-${name}`}>{name}</div>,
+    default: ({ name, onChange }: { name: string; onChange?: (value: any[]) => void }) => {
+        mocks.columnesOnChange = onChange;
+        return <div data-testid={`columnes-table-${name}`}>{name}</div>;
+    },
 }));
 
 describe('EstadisticaTaulaWidgetForm', () => {
     afterEach(() => {
+        mocks.columnesOnChange = undefined;
+        mocks.limitResultatsProps = undefined;
         vi.clearAllMocks();
     });
 
@@ -241,5 +268,46 @@ describe('EstadisticaTaulaWidgetForm', () => {
     it('TAULA_OVERRIDE_FIELDS_inclouMidaFontTaula_iHasVisualOverridesElDetecta', () => {
         expect(TAULA_OVERRIDE_FIELDS).toContain('midaFontTaula');
         expect(hasVisualOverrides({ midaFontTaula: 18 })).toBe(true);
+    });
+
+    it('EstadisticaTaulaWidgetForm_enEliminarColumnaOrdenada_netejaOrdenacioILimit', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                columnes: [{ titol: 'Visites' }, { titol: 'Sessions' }],
+                columnaOrdenacio: 1,
+                direccioOrdenacio: 'DESC',
+                limitResultats: 5,
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaTaulaWidgetForm />);
+        mocks.columnesOnChange?.([{ titol: 'Visites' }]);
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('columnes', [{ titol: 'Visites' }]);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('columnaOrdenacio', null);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('direccioOrdenacio', null);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('limitResultats', null);
+    });
+
+    it('EstadisticaTaulaWidgetForm_limitResultatsConfiguraNoNegatiuIValidaMajorQueZero', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { columnes: [{ titol: 'Visites' }], columnaOrdenacio: 0, direccioOrdenacio: 'ASC' },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaTaulaWidgetForm />);
+
+        expect(mocks.limitResultatsProps?.allowNegative).toBe(false);
+        expect(mocks.limitResultatsProps?.decimalScale).toBe(0);
+        expect(mocks.limitResultatsProps?.validator?.('')).toBeUndefined();
+        expect(mocks.limitResultatsProps?.validator?.(null)).toBeUndefined();
+        expect(mocks.limitResultatsProps?.validator?.(10)).toBeUndefined();
+        expect(mocks.limitResultatsProps?.validator?.(0)).toEqual([
+            { field: 'limitResultats', message: 'El límit de resultats ha de ser major que 0' },
+        ]);
+        expect(mocks.limitResultatsProps?.validator?.(-5)).toEqual([
+            { field: 'limitResultats', message: 'El límit de resultats ha de ser major que 0' },
+        ]);
     });
 });

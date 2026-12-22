@@ -49,6 +49,8 @@ vi.mock('reactlib', () => ({
         name,
         value,
         disabled,
+        required,
+        hiddenEnumValues,
         fieldError,
         onChange,
         componentProps,
@@ -56,13 +58,16 @@ vi.mock('reactlib', () => ({
         name: string;
         value?: unknown;
         disabled?: boolean;
+        required?: boolean;
+        hiddenEnumValues?: string[];
         fieldError?: { code?: string } | undefined;
         onChange?: (value: unknown) => void;
         componentProps?: { onBlur?: () => void };
     }) => (
-        <div data-testid={`field-${name}`}>
+        <div data-testid={`field-${name}`} data-hidden-enum-values={(hiddenEnumValues ?? []).join(',')}>
             <div>{String(value ?? '')}</div>
             <div data-testid={`disabled-${name}`}>{disabled ? 'true' : 'false'}</div>
+            <div data-testid={`required-${name}`}>{required ? 'true' : 'false'}</div>
             <div data-testid={`error-${name}`}>{fieldError?.code ?? ''}</div>
             <button type="button" onClick={() => onChange?.(`changed:${name}`)}>
                 {`change:${name}`}
@@ -182,6 +187,31 @@ describe('ColumnesTable', () => {
         ]);
     });
 
+    it.each([
+        ['MAX', 'false', 'false'],
+        ['MIN', 'false', 'false'],
+        ['AVERAGE', 'false', 'true'],
+        ['FINAL', 'true', 'false'],
+    ])('ColumnesTable_ambAgregacio%s_unitatDisabled%s_required%s', (agregacio, disabled, required) => {
+        // La unitat d'agregació s'habilita per AVERAGE, MAX i MIN, però només és obligatòria per AVERAGE.
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, columnes: [{ agregacio }] },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+            fields: [],
+            fieldErrors: [],
+        });
+        render(
+            <ColumnesTable
+                name="columnes"
+                mostrarUnitat={true}
+                onChange={mocks.onChangeMock}
+                value={[{ indicador: { id: 1 }, titol: 'Columna 1', agregacio }]}
+            />
+        );
+        expect(screen.getByTestId('disabled-columnes.0.unitatAgregacio')).toHaveTextContent(disabled);
+        expect(screen.getByTestId('required-columnes.0.unitatAgregacio')).toHaveTextContent(required);
+    });
+
     it('ColumnesTable_quanSurtsDelIndicadorSenseValor_mostraErrorREQUIRED', () => {
         // Quan el camp indicador es toca i es deixa buit, el component ha de generar un error REQUIRED.
         mocks.useFormContextMock.mockReturnValue({
@@ -198,5 +228,29 @@ describe('ColumnesTable', () => {
 
         // L'error REQUIRED ha d'aparèixer al camp indicador
         expect(screen.getByTestId('error-columnes.0.indicador')).toHaveTextContent('REQUIRED');
+    });
+
+    it('ColumnesTable_ambHiddenUnitatValues_elPassaAlCampUnitatAgregacio', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, columnes: [{ agregacio: 'AVERAGE' }] },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+            fields: [],
+            fieldErrors: [],
+        });
+
+        render(
+            <ColumnesTable
+                name="columnes"
+                mostrarUnitat={true}
+                hiddenUnitatValues={['MES', 'TRIMESTRE', 'ANY']}
+                onChange={mocks.onChangeMock}
+                value={[{ indicador: { id: 1 }, titol: 'Columna 1', agregacio: 'AVERAGE' }]}
+            />
+        );
+
+        expect(screen.getByTestId('field-columnes.0.unitatAgregacio')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'MES,TRIMESTRE,ANY'
+        );
     });
 });

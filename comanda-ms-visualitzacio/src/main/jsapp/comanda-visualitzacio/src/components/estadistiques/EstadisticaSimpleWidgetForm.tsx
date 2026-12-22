@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useMemo } from 'react';
 import EstadisticaWidgetFormFields, { FieldHelp } from './EstadisticaWidgetFormFields';
 import VisualAttributesPanel from './VisualAttributesPanel';
+import { AGREGACIONS_AMB_UNITAT, AGREGACIONS_DATA } from './agregacions';
 import { columnesIndicador } from '../sharedAdvancedSearch/advancedSearchColumns';
 import { Divider, Box, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -32,8 +33,9 @@ type EstadisticaSimpleWidgetFormProps = {
 };
 
 const EstadisticaSimpleWidgetForm: React.FC<EstadisticaSimpleWidgetFormProps> = ({ mode = 'full', dashboardPlantilla, destacat, showOverrideFields = true }) => {
-    const { data } = useFormContext();
+    const { data, apiRef } = useFormContext();
     const { t } = useTranslation();
+    const isDateAggregation = AGREGACIONS_DATA.includes(data?.tipusIndicador);
     const previewData: SimpleWidgetVisualizationProps = useMemo(
         (): SimpleWidgetVisualizationProps => ({
             entornCodi: 'ENT',
@@ -125,13 +127,19 @@ const EstadisticaSimpleWidgetForm: React.FC<EstadisticaSimpleWidgetFormProps> = 
                     <FormField
                         name="tipusIndicador"
                         hiddenEnumValues={["PERCENTAGE"]}
+                        onChange={(value) => {
+                            if (AGREGACIONS_DATA.includes(value) && data?.compararPeriodeAnterior) {
+                                apiRef?.current?.setFieldValue('compararPeriodeAnterior', false);
+                            }
+                        }}
                     />
                     <FieldHelp text={t($ => $.page.widget.form.help.tipusIndicador)} />
                 </Grid>
                 <Grid size={6}>
                     <FormField
                         name="periodeIndicador"
-                        disabled={data.tipusIndicador !== 'AVERAGE'}
+                        required={data.tipusIndicador === 'AVERAGE'}
+                        disabled={!AGREGACIONS_AMB_UNITAT.includes(data.tipusIndicador)}
                     />
                     <FieldHelp text={t($ => $.page.widget.form.help.periodeIndicador)} />
                 </Grid>
@@ -142,7 +150,7 @@ const EstadisticaSimpleWidgetForm: React.FC<EstadisticaSimpleWidgetFormProps> = 
                     <FormField name="unitat" />
                 </Grid>
                 <Grid size={6}>
-                    <FormField name="compararPeriodeAnterior" />
+                    <FormField name="compararPeriodeAnterior" disabled={isDateAggregation} />
                 </Grid>
             </>
         );

@@ -1233,11 +1233,11 @@ const translationCa = {
                 any: "Any",
                 help: {
                     tipusIndicador: "Si en el període seleccionat hi ha més d'un valor, indica com s'han de combinar per obtenir el valor final (per exemple, sumant-los o calculant-ne la mitjana).",
-                    periodeIndicador: "Quan es calcula una mitjana, indica cada quant de temps s'agafa un valor per fer-ne la mitjana (per exemple, cada dia o cada setmana).",
+                    periodeIndicador: "Quan es calcula una mitjana, un màxim o un mínim, indica cada quant de temps s'agafa un valor (per exemple, cada dia o cada setmana).",
                     tipusDades: "Indica si el gràfic mostrarà una única dada, una dada desglossada per un altre criteri, dues dades per comparar-les, o diverses dades alhora.",
                     tempsAgrupacio: "Indica cada quant de temps s'agrupen els valors per dibuixar el gràfic (per exemple, per dia, per setmana o per mes).",
                     agregacio: "Si en un mateix interval hi ha més d'un valor, indica com s'han de combinar (per exemple, sumant-los o calculant-ne la mitjana).",
-                    unitatAgregacio: "Quan es calcula una mitjana, indica cada quant de temps s'agafa un valor per fer-ne la mitjana.",
+                    unitatAgregacio: "Quan es calcula una mitjana, un màxim o un mínim, indica cada quant de temps s'agafa un valor. Si es deixa buit, es fa servir el valor de cada dia.",
                     descomposicioDimensio: "Trieu un criteri (per exemple, departament o tipus de tràmit) per desglossar l'indicador en diverses sèries dins el mateix gràfic.",
                     agruparPerDimensioDescomposicio: "Si ho activau, el gràfic mostrarà un únic valor totalitzat per a cada valor d'aquest criteri, sense evolució temporal. Si no ho activau, el gràfic mostrarà l'evolució en el temps de l'indicador, amb una sèrie diferent per a cada valor del criteri de desglossament.",
                     dimensioAgrupacio: "Les files de la taula es generaran segons aquest criteri: hi haurà una fila per a cada valor diferent (per exemple, una fila per cada departament). És obligatori.",
@@ -1289,6 +1289,7 @@ const translationCa = {
                 senseOrdenacio: "Sense ordenació",
                 direccioOrdenacio: "Direcció",
                 limitResultats: "Límit de resultats",
+                limitResultatsInvalid: "El límit de resultats ha de ser major que 0",
             },
             atributsVisuals: {
                 title: "Atributs visuals",

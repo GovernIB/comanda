@@ -7,6 +7,7 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import {useTranslation} from 'react-i18next';
+import {AGREGACIONS_AMB_UNITAT} from './agregacions';
 
 interface ColumnaItem {
     indicador: any;
@@ -21,10 +22,11 @@ interface ColumnesTableProps {
     value?: ColumnaItem[];
     mostrarUnitat: boolean;
     hiddenAgregacioValues?: string[];
+    hiddenUnitatValues?: string[];
     onChange?: (value: ColumnaItem[]) => void;
 }
 
-const ColumnesTable: React.FC<ColumnesTableProps> = ({name, label, mostrarUnitat = true, hiddenAgregacioValues, value = [], onChange}) => {
+const ColumnesTable: React.FC<ColumnesTableProps> = ({name, label, mostrarUnitat = true, hiddenAgregacioValues, hiddenUnitatValues, value = [], onChange}) => {
     const {data, apiRef, fields, fieldErrors = []} = useFormContext();
     const {t} = useTranslation();
 
@@ -404,13 +406,14 @@ const ColumnesTable: React.FC<ColumnesTableProps> = ({name, label, mostrarUnitat
                                             label={t($ => $.generic.periode)}
                                             value={columna.unitatAgregacio}
                                             required={columna.agregacio === 'AVERAGE'}
+                                            hiddenEnumValues={hiddenUnitatValues}
                                             onChange={(value) => handleFieldChange(index, 'unitatAgregacio', value)}
                                             field={fields?.find((field) => field.name === "unitatAgregacio")}
                                             fieldError={getFieldError(`${name}.${index}.unitatAgregacio`)}
                                             componentProps={{
                                                 onBlur: () => handleFieldBlur(`${name}.${index}.unitatAgregacio`)
                                             }}
-                                            disabled={columna.agregacio !== 'AVERAGE'}
+                                            disabled={!AGREGACIONS_AMB_UNITAT.includes(columna.agregacio ?? '')}
                                         />
                                     </TableCell>
                                 )}

@@ -151,4 +151,71 @@ describe('SimpleWidgetVisualization', () => {
         expect(screen.getByText('invalid')).toBeInTheDocument();
     });
 
+    it('SimpleWidgetVisualization_quanValorEsUndefined_mostraGuioIAmagaUnitat', () => {
+        mocks.useBaseAppContextMock.mockReturnValue({
+            currentLanguage: 'ca',
+        });
+
+        renderComponent(
+            <SimpleWidgetVisualization
+                titol="Peticions"
+                unitat="ms"
+            />
+        );
+
+        expect(screen.getByText('—')).toBeInTheDocument();
+        expect(mocks.numberFormatMock).not.toHaveBeenCalled();
+        expect(screen.queryByText('fmt:0')).not.toBeInTheDocument();
+        expect(screen.queryByText('ms')).not.toBeInTheDocument();
+    });
+
+    it('SimpleWidgetVisualization_quanValorEsNullOBuit_mostraGuioIAmagaUnitat', () => {
+        mocks.useBaseAppContextMock.mockReturnValue({
+            currentLanguage: 'ca',
+        });
+
+        const { rerender } = renderComponent(
+            <SimpleWidgetVisualization
+                titol="Peticions"
+                valor={null}
+                unitat="ms"
+            />
+        );
+
+        expect(screen.getByText('—')).toBeInTheDocument();
+        expect(mocks.numberFormatMock).not.toHaveBeenCalled();
+        expect(screen.queryByText('ms')).not.toBeInTheDocument();
+
+        rerender(
+            <ThemeProvider theme={createTheme()}>
+                <SimpleWidgetVisualization
+                    titol="Peticions"
+                    valor="   "
+                    unitat="ms"
+                />
+            </ThemeProvider>
+        );
+
+        expect(screen.getByText('—')).toBeInTheDocument();
+        expect(mocks.numberFormatMock).not.toHaveBeenCalled();
+        expect(screen.queryByText('ms')).not.toBeInTheDocument();
+    });
+
+    it('SimpleWidgetVisualization_quanValorEsZero_mostraZeroIUnitat', () => {
+        mocks.useBaseAppContextMock.mockReturnValue({
+            currentLanguage: 'ca',
+        });
+
+        renderComponent(
+            <SimpleWidgetVisualization
+                titol="Peticions"
+                valor={0}
+                unitat="u"
+            />
+        );
+
+        expect(screen.getByText('fmt:0')).toBeInTheDocument();
+        expect(screen.getByText('u')).toBeInTheDocument();
+    });
+
 });

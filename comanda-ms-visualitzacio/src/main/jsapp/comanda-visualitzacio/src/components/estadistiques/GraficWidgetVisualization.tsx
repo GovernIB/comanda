@@ -105,6 +105,20 @@ const getTickLabelInterval = (totalCategories: number) => {
     };
 };
 
+/** Recull totes les claus de sèrie presents a qualsevol fila (Jackson `non_null` pot ometre claus amb valor null a la primera fila). */
+const getDataKeys = (dades: Record<string, unknown>[], discriminador: string): string[] => {
+    const keys = new Set<string>();
+    for (const row of dades) {
+        if (!row) continue;
+        for (const key of Object.keys(row)) {
+            if (key !== discriminador) {
+                keys.add(key);
+            }
+        }
+    }
+    return Array.from(keys);
+};
+
 const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (props) => {
     const {
         // Widget data
@@ -227,14 +241,12 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
     // Render a bar chart
     const renderBarChart = () => {
         const discriminador: string = !columnaAgregacio ? 'agregacio' : columnaAgregacio;
-        const dataKeys = dades.length > 0
-            ? Object.keys(dades[0]).filter(key => key !== discriminador)
-            : [];
+        const dataKeys = getDataKeys(dades, discriminador);
 
         const xCategories = dades.map(item => String(item[discriminador] ?? ''));
 
         const series = dataKeys.map((key, index) => ({
-            data: dades.map(item => Number(item[key]) || 0),
+            data: dades.map(item => item[key] == null ? null : Number(item[key]) || 0),
             label: labels?.find(label => label.id === key)?.label || key,
             color: paletaColors[index % paletaColors.length],
             stack: barStacked ? 'stack' : undefined,
@@ -294,14 +306,12 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
     // Render a line chart
     const renderLineChart = () => {
         const discriminador: string = !columnaAgregacio ? 'agregacio' : columnaAgregacio;
-        const dataKeys = dades.length > 0
-            ? Object.keys(dades[0]).filter(key => key !== discriminador)
-            : [];
+        const dataKeys = getDataKeys(dades, discriminador);
 
         const xCategories = dades.map(item => String(item[discriminador] ?? ''));
 
         const series: LineSeries[] = dataKeys.map((key, index) => ({
-            data: dades.map(item => Number(item[key]) || 0),
+            data: dades.map(item => item[key] == null ? null : Number(item[key]) || 0),
             label: labels?.find((label) => label.id === key)?.label || key,
             color: paletaColors[index % paletaColors.length],
             curve: lineSmooth ? 'natural' : 'linear',
@@ -476,11 +486,10 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
     // Render a spark chart
     const renderSparkLineChart = () => {
         const discriminador: string = !columnaAgregacio ? 'agregacio' : columnaAgregacio;
-        const numericKey = dades.length > 0
-            ? Object.keys(dades[0]).find((key) => key !== discriminador)
-            : null;
+        const numericKey = getDataKeys(dades, discriminador)[0] ?? null;
         const numericData: number[] = numericKey
-            ? dades.map((item) => Number(item[numericKey])).filter((n) => !isNaN(n))
+            // Number(null) és 0: els valors buits (períodes sense dades) s'han d'ometre abans de convertir
+            ? dades.filter((item) => item[numericKey] != null).map((item) => Number(item[numericKey])).filter((n) => !isNaN(n))
             : [];
 
         return (

@@ -144,6 +144,12 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
     }
 
     function renderIndicatorFields() {
+        const columnesList = data?.columnes ?? [];
+        const validColumnaOrdenacio =
+            data?.columnaOrdenacio != null && data.columnaOrdenacio >= 0 && data.columnaOrdenacio < columnesList.length
+                ? data.columnaOrdenacio
+                : '';
+
         return (
             <>
                 <Grid size={12}>
@@ -157,6 +163,11 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
                         mostrarUnitat={true}
                         onChange={value => {
                             apiRef.current?.setFieldValue('columnes', value);
+                            if (data?.columnaOrdenacio != null && data.columnaOrdenacio >= value.length) {
+                                apiRef.current?.setFieldValue('columnaOrdenacio', null);
+                                apiRef.current?.setFieldValue('direccioOrdenacio', null);
+                                apiRef.current?.setFieldValue('limitResultats', null);
+                            }
                         }}
                     />
                 </Grid>
@@ -186,7 +197,7 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
                         fullWidth
                         size="small"
                         displayEmpty
-                        value={data?.columnaOrdenacio ?? ''}
+                        value={validColumnaOrdenacio}
                         onChange={(event) => {
                             const value = event.target.value === '' ? null : Number(event.target.value);
                             apiRef.current?.setFieldValue('columnaOrdenacio', value);
@@ -199,7 +210,7 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
                         }}
                     >
                         <MenuItem value="">{t($ => $.page.widget.taula.senseOrdenacio)}</MenuItem>
-                        {(data?.columnes ?? []).map((columna: any, index: number) => (
+                        {columnesList.map((columna: any, index: number) => (
                             <MenuItem key={index} value={index}>
                                 {columna?.titol || `Col ${index + 1}`}
                             </MenuItem>
@@ -220,6 +231,16 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
                                 label={t($ => $.page.widget.taula.limitResultats)}
                                 type="number"
                                 required={false}
+                                allowNegative={false}
+                                decimalScale={0}
+                                validator={(value) => {
+                                    if (value == null || value === '') return undefined;
+                                    const num = Number(value);
+                                    if (!Number.isFinite(num) || num <= 0) {
+                                        return [{ field: 'limitResultats', message: t($ => $.page.widget.taula.limitResultatsInvalid) }];
+                                    }
+                                    return undefined;
+                                }}
                             />
                         </Grid>
                     </>

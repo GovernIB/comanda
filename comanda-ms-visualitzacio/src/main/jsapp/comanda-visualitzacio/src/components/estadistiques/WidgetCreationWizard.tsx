@@ -29,6 +29,11 @@ import { DimensionsFields, PeriodFields, PersonalitzatFields, TitleDescriptionFi
 import { useDashboardPlantilla } from './dashboardPlantillaHook.ts';
 import { WidgetPreview } from './WidgetPreview.tsx';
 import type { DashboardWidgetType } from './DashboardEditorSidePanel.tsx';
+import {
+    TIPUS_GRAFIC_NO_SUPORTATS,
+    getHiddenAgregacioValuesForGrafic,
+    isUnitatSuperiorATemps,
+} from './agregacions.ts';
 
 type WidgetKind = DashboardWidgetType | 'TITOL';
 
@@ -84,33 +89,51 @@ const isEmpty = (value: any): boolean =>
  * validadors del backend (ValidSimpleWidgetValidator/ValidGraficWidgetValidator/ValidTaulaWidgetValidator)
  * perquè l'usuari no pugui avançar de passa deixant camps obligatoris buits.
  */
-const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): boolean => {
+export const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): boolean => {
     if (kind === 'SIMPLE') {
         if (isEmpty(data?.indicador) || isEmpty(data?.titolIndicador) || isEmpty(data?.tipusIndicador)) return false;
+        if (data.tipusIndicador === 'PERCENTAGE') return false;
         if (data.tipusIndicador === 'AVERAGE' && isEmpty(data?.periodeIndicador)) return false;
         return true;
     }
     if (kind === 'GRAFIC') {
         if (isEmpty(data?.tipusGrafic) || isEmpty(data?.tipusDades)) return false;
+        if (TIPUS_GRAFIC_NO_SUPORTATS.includes(data.tipusGrafic)) return false;
         const tipusDades = data.tipusDades;
+        const hiddenAgregacions = getHiddenAgregacioValuesForGrafic(data.tipusGrafic, tipusDades);
+        const aplicaTempsAgrupacio = !(tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && data?.agruparPerDimensioDescomposicio === true);
+        if (aplicaTempsAgrupacio && isEmpty(data?.tempsAgrupacio)) return false;
+
         if (tipusDades === 'UN_INDICADOR' || tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' || tipusDades === 'DOS_INDICADORS') {
             if (isEmpty(data?.indicador) || isEmpty(data?.agregacio)) return false;
+            if (hiddenAgregacions.includes(data.agregacio)) return false;
             if (data.agregacio === 'AVERAGE' && isEmpty(data?.unitatAgregacio)) return false;
+            if (aplicaTempsAgrupacio && isUnitatSuperiorATemps(data.agregacio, data.unitatAgregacio, data.tempsAgrupacio)) return false;
         }
         if (tipusDades === 'DOS_INDICADORS') {
             if (isEmpty(data?.indicadorMax) || isEmpty(data?.agregacioMax)) return false;
+            if (hiddenAgregacions.includes(data.agregacioMax)) return false;
             if (data.agregacioMax === 'AVERAGE' && isEmpty(data?.unitatAgregacioMax)) return false;
+            if (isUnitatSuperiorATemps(data.agregacioMax, data.unitatAgregacioMax, data.tempsAgrupacio)) return false;
             if (isEmpty(data?.tipusValors)) return false;
         }
         if (tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && isEmpty(data?.descomposicioDimensio)) return false;
-        const skipTempsAgrupacio = tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && data?.agruparPerDimensioDescomposicio === true;
-        if (!skipTempsAgrupacio && isEmpty(data?.tempsAgrupacio)) return false;
         if (tipusDades === 'VARIS_INDICADORS') {
             if (isEmpty(data?.indicadorsInfo)) return false;
+            let hasPercentage = false;
+            let hasNonPercentage = false;
             for (const ind of data.indicadorsInfo) {
                 if (isEmpty(ind?.indicador) || isEmpty(ind?.titol) || isEmpty(ind?.agregacio)) return false;
+                if (hiddenAgregacions.includes(ind.agregacio)) return false;
                 if (ind.agregacio === 'AVERAGE' && isEmpty(ind?.unitatAgregacio)) return false;
+                if (isUnitatSuperiorATemps(ind.agregacio, ind.unitatAgregacio, data.tempsAgrupacio)) return false;
+                if (ind.agregacio === 'PERCENTAGE') {
+                    hasPercentage = true;
+                } else {
+                    hasNonPercentage = true;
+                }
             }
+            if (hasPercentage && hasNonPercentage) return false;
         }
         return true;
     }
@@ -121,6 +144,13 @@ const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): boolean
             if (col.agregacio === 'AVERAGE' && isEmpty(col?.unitatAgregacio)) return false;
         }
         if (isEmpty(data?.dimensioAgrupacio)) return false;
+        if (data?.columnaOrdenacio != null && (data.columnaOrdenacio < 0 || data.columnaOrdenacio >= data.columnes.length)) {
+            return false;
+        }
+        if (!isEmpty(data?.limitResultats)) {
+            const limit = Number(data.limitResultats);
+            if (!Number.isFinite(limit) || limit <= 0) return false;
+        }
         return true;
     }
     return true;

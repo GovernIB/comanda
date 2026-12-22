@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WidgetCreationWizard } from './WidgetCreationWizard';
+import { WidgetCreationWizard, isIndicatorsStepValid } from './WidgetCreationWizard';
 
 const mocks = vi.hoisted(() => ({
     temporalMessageShowMock: vi.fn(),
@@ -519,5 +519,103 @@ describe('WidgetCreationWizard', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Següent' }));
         expect(screen.getByTestId('grafic-widget-form')).toHaveTextContent('indicators');
         expect(screen.getByRole('button', { name: 'Següent' })).toBeDisabled();
+    });
+});
+
+describe('isIndicatorsStepValid', () => {
+    it('SIMPLE_rebutjaPercentatge', () => {
+        expect(isIndicatorsStepValid('SIMPLE', {
+            indicador: { id: 1 },
+            titolIndicador: 'Visites',
+            tipusIndicador: 'PERCENTAGE',
+        })).toBe(false);
+        expect(isIndicatorsStepValid('SIMPLE', {
+            indicador: { id: 1 },
+            titolIndicador: 'Visites',
+            tipusIndicador: 'SUM',
+        })).toBe(true);
+    });
+
+    it('GRAFIC_rebutjaTipusNoSuportatsIAgregacionsInvalides', () => {
+        const base = {
+            tipusGrafic: 'BAR_CHART',
+            tipusDades: 'UN_INDICADOR',
+            indicador: { id: 1 },
+            agregacio: 'SUM',
+            tempsAgrupacio: 'DIA',
+        };
+        expect(isIndicatorsStepValid('GRAFIC', base)).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'SCATTER_CHART' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'HEATMAP_CHART' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'PIE_CHART', agregacio: 'DIFFERENCE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'GAUGE_CHART', agregacio: 'DIFFERENCE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'FIRST_SEEN' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'AVERAGE', unitatAgregacio: 'MES', tempsAgrupacio: 'DIA' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'AVERAGE', unitatAgregacio: 'DIA', tempsAgrupacio: 'MES' })).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+            descomposicioDimensio: { id: 2 },
+            agregacio: 'AVERAGE',
+            unitatAgregacio: 'MES',
+            tempsAgrupacio: 'DIA',
+            agruparPerDimensioDescomposicio: true,
+        })).toBe(true);
+    });
+
+    it('GRAFIC_DOS_INDICADORS_rebutjaPercentatgeIMesuraUnitatMax', () => {
+        const base = {
+            tipusGrafic: 'GAUGE_CHART',
+            tipusDades: 'DOS_INDICADORS',
+            indicador: { id: 1 },
+            agregacio: 'SUM',
+            indicadorMax: { id: 2 },
+            agregacioMax: 'SUM',
+            tipusValors: 'PERCENTAGE',
+            tempsAgrupacio: 'DIA',
+        };
+        expect(isIndicatorsStepValid('GRAFIC', base)).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'PERCENTAGE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacioMax: 'PERCENTAGE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacioMax: 'MAX', unitatAgregacioMax: 'MES' })).toBe(false);
+    });
+
+    it('GRAFIC_VARIS_INDICADORS_rebutjaBarrejaPercentatgeIUnitatSuperior', () => {
+        const base = {
+            tipusGrafic: 'BAR_CHART',
+            tipusDades: 'VARIS_INDICADORS',
+            tempsAgrupacio: 'DIA',
+            indicadorsInfo: [
+                { indicador: { id: 1 }, titol: 'A', agregacio: 'SUM' },
+                { indicador: { id: 2 }, titol: 'B', agregacio: 'AVERAGE', unitatAgregacio: 'DIA' },
+            ],
+        };
+        expect(isIndicatorsStepValid('GRAFIC', base)).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            indicadorsInfo: [
+                { indicador: { id: 1 }, titol: 'A', agregacio: 'PERCENTAGE' },
+                { indicador: { id: 2 }, titol: 'B', agregacio: 'SUM' },
+            ],
+        })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            indicadorsInfo: [
+                { indicador: { id: 1 }, titol: 'A', agregacio: 'MAX', unitatAgregacio: 'MES' },
+            ],
+        })).toBe(false);
+    });
+
+    it('TAULA_rebutjaColumnaOrdenacioForaDeRangILimitNoPositiu', () => {
+        const base = {
+            columnes: [{ indicador: { id: 1 }, titol: 'Visites', agregacio: 'SUM' }],
+            dimensioAgrupacio: { id: 9 },
+        };
+        expect(isIndicatorsStepValid('TAULA', base)).toBe(true);
+        expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 0, limitResultats: 10 })).toBe(true);
+        expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: -1 })).toBe(false);
+        expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 1 })).toBe(false);
+        expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 0, limitResultats: 0 })).toBe(false);
+        expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 0, limitResultats: -3 })).toBe(false);
     });
 });
