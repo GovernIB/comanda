@@ -15,6 +15,7 @@ import es.caib.comanda.estadistica.persist.entity.estadistiques.FetEntity;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.TempsEntity;
 import es.caib.comanda.estadistica.persist.repository.FetRepository;
 import es.caib.comanda.estadistica.persist.repository.TempsRepository;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import es.caib.comanda.ms.logic.intf.exception.ActionExecutionException;
 import es.caib.comanda.ms.logic.intf.exception.AnswerRequiredException;
 import es.caib.comanda.ms.logic.intf.exception.ReportGenerationException;
@@ -32,6 +33,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 
 /**
  * Implementació de la interfície FetService que ofereix funcionalitats per consultar estadístiques i gestionar dades
@@ -70,6 +73,7 @@ public class FetServiceImpl extends BaseMutableResourceService<Fet, Long, FetEnt
     private final TempsMapper tempsMapper;
     private final FetMapper fetMapper;
     private final ProcesBaixaPrioritatService procesBaixaPrioritatService;
+    private final CacheHelper cacheHelper;
 
     @PostConstruct
     public void init() {
@@ -79,6 +83,27 @@ public class FetServiceImpl extends BaseMutableResourceService<Fet, Long, FetEnt
         register(Fet.FET_ACTION_OBTENIR_PER_INTERVAL, new ObtenirPerIntervalAction(estadisticaClientHelper, estadisticaHelper, procesBaixaPrioritatService));
         register(Fet.FET_REPORT_PROCESSOS_BAIXA_PRIORITAT, new ProcessosBaixaPrioritatReportGenerator(procesBaixaPrioritatService));
         register(Fet.FET_ACTION_CANCELAR_BAIXA_PRIORITAT, new CancelarBaixaPrioritatAction(procesBaixaPrioritatService));
+    }
+
+    @Override
+    protected void afterCreateSave(FetEntity entity, Fet resource, Map<String, AnswerRequiredException.AnswerValue> answers, boolean anyOrderChanged) {
+        evictWidgetCache();
+    }
+
+    @Override
+    protected void afterUpdateSave(FetEntity entity, Fet resource, Map<String, AnswerRequiredException.AnswerValue> answers, boolean anyOrderChanged) {
+        evictWidgetCache();
+    }
+
+    @Override
+    protected void afterDelete(FetEntity entity, Map<String, AnswerRequiredException.AnswerValue> answers) {
+        evictWidgetCache();
+    }
+
+    private void evictWidgetCache() {
+        if (cacheHelper != null) {
+            cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
+        }
     }
 
     @Override

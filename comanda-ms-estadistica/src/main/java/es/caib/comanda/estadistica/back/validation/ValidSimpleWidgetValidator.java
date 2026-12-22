@@ -14,6 +14,8 @@ import javax.validation.ConstraintValidatorContext;
 @RequiredArgsConstructor
 public class ValidSimpleWidgetValidator extends ValidWidgetValidator implements ConstraintValidator<ValidSimpleWidget, EstadisticaSimpleWidget> {
 
+    private static final String MSG_PERCENTATGE_NO_PERMES = "es.caib.comanda.estadistica.back.validation.ValidSimpleWidgetValidator.tipusIndicador.percentatgeNoPermes";
+
     private final MessageSource messageSource;
 
     @Override
@@ -28,7 +30,8 @@ public class ValidSimpleWidgetValidator extends ValidWidgetValidator implements 
         context.disableDefaultConstraintViolation();
 
         isValid = validatePeriode(widget, context) && isValid;
-        isValid = validateField(!TableColumnsEnum.AVERAGE.equals(widget.getTipusIndicador()) || widget.getPeriodeIndicador() != null, context, "periodeIndicador", "És obligatori emplenar aquest camp") && isValid;
+        isValid = validateField(!TableColumnsEnum.PERCENTAGE.equals(widget.getTipusIndicador()), context, "tipusIndicador", MSG_PERCENTATGE_NO_PERMES) && isValid;
+        isValid = validateField(!TableColumnsEnum.AVERAGE.equals(widget.getTipusIndicador()) || widget.getPeriodeIndicador() != null, context, "periodeIndicador", MSG_CAMP_OBLIGATORI) && isValid;
 
         return isValid;
     }

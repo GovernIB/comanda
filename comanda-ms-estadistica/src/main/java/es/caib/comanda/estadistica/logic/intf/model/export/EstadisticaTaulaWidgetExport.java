@@ -1,6 +1,7 @@
 package es.caib.comanda.estadistica.logic.intf.model.export;
 
 import es.caib.comanda.estadistica.logic.intf.model.atributsvisuals.AtributsVisualsTaula;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.OrdreDireccioEnum;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -24,6 +25,10 @@ public class EstadisticaTaulaWidgetExport extends EstadisticaWidgetExport implem
     private List<IndicadorTaulaExport> columnes;
     private String dimensioAgrupacioCodi;
     private String titolAgrupament;
+    private Boolean amagarFilesZero;
+    private Integer columnaOrdenacio;
+    private OrdreDireccioEnum direccioOrdenacio;
+    private Integer limitResultats;
     private AtributsVisualsTaula atributsVisuals;
 
 }

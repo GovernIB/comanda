@@ -444,7 +444,7 @@ public abstract class AbstractFetRepositoryDialectValuesTest {
 
     @Test
     void graficUnIndicadorAmbDescomposicio_senseAgrupacioTemporal_average() {
-        // Comprova la consulta per indicador amb descomposició sense agrupació temporal (agrupada per dimensió)
+        // Comprova la consulta per indicador amb descomposició sense agrupació temporal (mitjana mensual per dimensió)
         IndicadorAgregacio ind = indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.MES);
         String sql = dialect().getGraficUnIndicadorAmbDescomposicioQuery(null, ind, "departament", null);
         List<Map<String, Object>> rows = query(sql, baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
@@ -452,9 +452,10 @@ public abstract class AbstractFetRepositoryDialectValuesTest {
         Map<String, Map<String, Object>> byAgrupacio = rows.stream()
                 .collect(java.util.stream.Collectors.toMap(r -> (String) r.get("agrupacio"), r -> r));
 
-        assertEquals(30.0, num(byAgrupacio.get("RRHH"), "sum_fets"));
-        assertEquals(12.0, num(byAgrupacio.get("IT"), "sum_fets"));
-        assertEquals(100.0, num(byAgrupacio.get("O'Higgins"), "sum_fets"));
+        // RRHH: 1 mes (10+20=30) -> avg 30.0; IT: 2 mesos (5 i 7) -> avg 6.0; O'Higgins: 1 mes (100) -> avg 100.0
+        assertEquals(30.0, num(byAgrupacio.get("RRHH"), "average_result_visites_MES"));
+        assertEquals(6.0, num(byAgrupacio.get("IT"), "average_result_visites_MES"));
+        assertEquals(100.0, num(byAgrupacio.get("O'Higgins"), "average_result_visites_MES"));
     }
 
     /**

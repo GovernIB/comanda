@@ -11,16 +11,15 @@ import org.springframework.context.MessageSource;
 import javax.validation.ConstraintValidator;
 import javax.validation.ConstraintValidatorContext;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 @Slf4j
 @RequiredArgsConstructor
 public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements ConstraintValidator<ValidTaulaWidget, EstadisticaTaulaWidget> {
 
     private static final String MSG_CAMP_OBLIGATORI = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.campObligatori";
-    private static final String MSG_PERCENTATGE_COMB = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.columnes.agregacio.percentatge.combinat";
+    private static final String MSG_COLUMNA_ORDENACIO_INVALIDA = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.columnaOrdenacio.invalida";
+    private static final String MSG_LIMIT_RESULTATS_INVALID = "es.caib.comanda.estadistica.back.validation.ValidTaulaWidgetValidator.limitResultats.invalid";
 
     private final MessageSource messageSource;
 
@@ -38,7 +37,24 @@ public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements C
         isValid = validatePeriode(widget, context) && isValid;
         isValid = validateColumnes(widget, context) && isValid;
         isValid = validateDimensioAgrupacio(widget, context) && isValid;
+        isValid = validateOrdenacioILimit(widget, context) && isValid;
 
+        return isValid;
+    }
+
+    private boolean validateOrdenacioILimit(EstadisticaTaulaWidget widget, ConstraintValidatorContext context) {
+        boolean isValid = true;
+        if (widget.getColumnaOrdenacio() != null) {
+            int maxIndex = widget.getColumnes() != null ? widget.getColumnes().size() - 1 : -1;
+            isValid = validateField(
+                    widget.getColumnaOrdenacio() >= 0 && widget.getColumnaOrdenacio() <= maxIndex,
+                    context, "columnaOrdenacio", MSG_COLUMNA_ORDENACIO_INVALIDA) && isValid;
+        }
+        if (widget.getLimitResultats() != null) {
+            isValid = validateField(
+                    widget.getLimitResultats() > 0,
+                    context, "limitResultats", MSG_LIMIT_RESULTATS_INVALID) && isValid;
+        }
         return isValid;
     }
 
@@ -64,27 +80,6 @@ public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements C
             isValid.set(validateField(ind.getAgregacio() != null, context, "columnes[" + i + "].agregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(!TableColumnsEnum.AVERAGE.equals(ind.getAgregacio()) || ind.getUnitatAgregacio() != null, context, "columnes[" + i + "].unitatAgregacio", MSG_CAMP_OBLIGATORI) && isValid.get());
         }
-
-        // Una columna PERCENTAGE calcula el seu percentatge a partir d'una altra columna amb el mateix indicador
-        // (FetRepositoryCustomImpl.calculateDependentPercentages). Si aquesta columna base és FIRST_SEEN/LAST_SEEN
-        // (una data, no un número), el càlcul crema amb NullPointerException/NumberFormatException en temps de consulta.
-        Map<Long, List<IndicadorTaula>> columnesPerIndicador = widget.getColumnes().stream()
-                .filter(ind -> ind.getIndicador() != null)
-                .collect(Collectors.groupingBy(ind -> ind.getIndicador().getId()));
-        widget.getColumnes().stream()
-                .filter(ind -> ind.getIndicador() != null && TableColumnsEnum.PERCENTAGE.equals(ind.getAgregacio()))
-                .forEach(ind -> {
-                    List<IndicadorTaula> mateixIndicador = columnesPerIndicador.getOrDefault(ind.getIndicador().getId(), List.of());
-                    boolean baseNoNumerica = mateixIndicador.stream()
-                            .filter(altre -> !TableColumnsEnum.PERCENTAGE.equals(altre.getAgregacio()))
-                            .anyMatch(altre -> TableColumnsEnum.FIRST_SEEN.equals(altre.getAgregacio()) || TableColumnsEnum.LAST_SEEN.equals(altre.getAgregacio()));
-                    if (baseNoNumerica) {
-                        addConstraintViolation(context,
-                                MSG_PERCENTATGE_COMB,
-                                "columnes[" + widget.getColumnes().indexOf(ind) + "].agregacio");
-                        isValid.set(false);
-                    }
-                });
 
         return isValid.get();
     }

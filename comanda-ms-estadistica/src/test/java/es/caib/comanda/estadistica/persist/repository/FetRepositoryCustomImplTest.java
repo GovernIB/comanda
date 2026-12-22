@@ -1,5 +1,6 @@
 package es.caib.comanda.estadistica.persist.repository;
 
+import es.caib.comanda.ms.logic.intf.exception.ReportGenerationException;
 import es.caib.comanda.estadistica.logic.intf.model.consulta.IndicadorAgregacio;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.persist.repository.dialect.FetRepositoryDialect;
@@ -231,5 +232,82 @@ class FetRepositoryCustomImplTest {
         assertEquals(2, res.size());
         assertEquals("25", res.get(0).get("col1"));
         assertEquals("75", res.get(1).get("col1"));
+    }
+
+    @Test
+    void getValorsGraficUnIndicadorAmbDescomposicioTemporal_descomposicioNull_preservaNullINoCadenaNull() {
+        when(dialect.getGraficUnIndicadorAmbDescomposicioAndAgrupacioQuery(any(), any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Collections.singletonList(new Object[]{"2026/01", null, null}));
+
+        List<Map<String, String>> res = repository.getValorsGraficUnIndicadorAmbDescomposicio(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), finalAgregacio(), "DIM", PeriodeUnitat.MES, null);
+
+        assertEquals(1, res.size());
+        assertEquals("2026/01", res.get(0).get("agrupacio"));
+        assertNull(res.get(0).get("descomposicio"));
+        assertNull(res.get(0).get("IND"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getValorsTaulaAgregat_dosPercentatgesIdenticsSenseSum_calculaAmbdosCorrectament() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", 25.0, 25.0},
+                new Object[]{"G2", 75.0, 75.0}
+        ));
+
+        List<IndicadorAgregacio> cols = Arrays.asList(
+                indicador("IND", TableColumnsEnum.PERCENTAGE),
+                indicador("IND", TableColumnsEnum.PERCENTAGE)
+        );
+        List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+
+        assertEquals("25", res.get(0).get("col1"));
+        assertEquals("25", res.get(0).get("col2"));
+        assertEquals("75", res.get(1).get("col1"));
+        assertEquals("75", res.get(1).get("col2"));
+    }
+
+    @Test
+    void getValorSimpleAgregat_sqlDateILocalDate_formataComDdMmYyyy() {
+        assertEquals("15/03/2026", valorSimple(TableColumnsEnum.FIRST_SEEN, java.sql.Date.valueOf(LocalDate.of(2026, 3, 15))));
+        assertEquals("15/03/2026", valorSimple(TableColumnsEnum.LAST_SEEN, LocalDate.of(2026, 3, 15)));
+    }
+
+    @Test
+    void getValorSimpleAgregat_zeroNegatiu_normalitzaAZero() {
+        assertEquals("0", valorSimple(TableColumnsEnum.DIFFERENCE, -0.001));
+    }
+
+    @Test
+    void getValorsTaulaAgregat_percentatgeAmbTotalZeroIPreservacioOrdre_retornaZeroIOrdreOriginal() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", 50.0},
+                new Object[]{"G2", -50.0}
+        ));
+
+        List<IndicadorAgregacio> cols = Collections.singletonList(indicador("IND", TableColumnsEnum.PERCENTAGE));
+        List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+
+        assertEquals("0", res.get(0).get("col1"));
+        assertEquals("0", res.get(1).get("col1"));
+        assertEquals(List.of("agrupacio", "col1"), List.copyOf(res.get(0).keySet()));
+    }
+
+    @Test
+    void getValorsTaulaAgregat_errorConsulta_propagaExcepcioComACausa() {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        RuntimeException root = new IllegalStateException("fallada SQL");
+        when(query.getResultList()).thenThrow(root);
+
+        List<IndicadorAgregacio> cols = Collections.singletonList(indicador("IND", TableColumnsEnum.SUM));
+        ReportGenerationException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                ReportGenerationException.class,
+                () -> repository.getValorsTaulaAgregat(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null));
+        assertEquals(root, ex.getCause());
     }
 }

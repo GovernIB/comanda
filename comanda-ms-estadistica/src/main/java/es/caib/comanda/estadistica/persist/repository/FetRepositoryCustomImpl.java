@@ -43,12 +43,17 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
     private final FetRepositoryDialectFactory dialectFactory;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final NumberFormat NUMBER_FORMAT = NumberFormat.getInstance(Locale.ENGLISH);
+    private static final ThreadLocal<NumberFormat> NUMBER_FORMAT = ThreadLocal.withInitial(() -> {
+        NumberFormat nf = NumberFormat.getInstance(Locale.ENGLISH);
+        nf.setMaximumFractionDigits(2);
+        nf.setMinimumFractionDigits(0);
+        nf.setGroupingUsed(false);
+        return nf;
+    });
 
-    static {
-        NUMBER_FORMAT.setMaximumFractionDigits(2);
-        NUMBER_FORMAT.setMinimumFractionDigits(0);
-		NUMBER_FORMAT.setGroupingUsed(false);
+    private static String formatNumber(double value) {
+        String formatted = NUMBER_FORMAT.get().format(value);
+        return "-0".equals(formatted) ? "0" : formatted;
     }
 
 
@@ -169,7 +174,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
         List<Map<String, String>> result = resultList.stream()
                 .map(rowArray -> filaNullable(
-                        "agrupacio", Objects.toString(rowArray[0]),
+                        "agrupacio", Objects.toString(rowArray[0], null),
                         null, null,
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[1], indicadorAgregacio.getAgregacio())))
                 .collect(Collectors.toList());
@@ -205,8 +210,8 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
         List<Map<String, String>> result = resultList.stream()
                 .map(rowArray -> filaNullable(
-                        "agrupacio", Objects.toString(rowArray[0]),
-                        "descomposicio", Objects.toString(rowArray[1]),
+                        "agrupacio", Objects.toString(rowArray[0], null),
+                        "descomposicio", Objects.toString(rowArray[1], null),
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[2], indicadorAgregacio.getAgregacio())))
                 .collect(Collectors.toList());
 
@@ -240,7 +245,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
         List<Map<String, String>> result = resultList.stream()
                 .map(rowArray -> filaNullable(
-                        "agrupacio", Objects.toString(rowArray[0]),
+                        "agrupacio", Objects.toString(rowArray[0], null),
                         null, null,
                         indicadorAgregacio.getIndicadorCodi(), formatCellValue(rowArray[1], indicadorAgregacio.getAgregacio())))
                 .collect(Collectors.toList());
@@ -282,11 +287,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                         columnesConsulta.getIndexColumnesFiltrades()))
                 .collect(Collectors.toList());
 
-        return processPercentages(result,
-                columnesConsulta.getIndicadorsPercentatge(),
-                columnesConsulta.getIndicadorsFiltrats(),
-                columnesConsulta.getColumnNames(),
-                indicadorsAgregacio);
+        return processPercentages(result, columnesConsulta, indicadorsAgregacio);
     }
 
     @Override
@@ -321,30 +322,24 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                             columnesConsulta.getIndexColumnesFiltrades()))
                     .collect(Collectors.toList());
 
-            return processPercentages(result,
-                    columnesConsulta.getIndicadorsPercentatge(),
-                    columnesConsulta.getIndicadorsFiltrats(),
-                    columnesConsulta.getColumnNames(),
-                    indicadorsAgregacio);
+            return processPercentages(result, columnesConsulta, indicadorsAgregacio);
         } catch (Exception e) {
-            throw new ReportGenerationException(DashboardItem.class, e.getMessage(), e.getCause());
+            throw new ReportGenerationException(DashboardItem.class, e.getMessage(), e);
         }
     }
 
     private List<Map<String, String>> processPercentages(List<Map<String, String>> result,
-                                    List<IndicadorAgregacio> indicadorsPercentatge,
-                                    List<IndicadorAgregacio> filteredIndicadors,
-                                    String[] columnNames,
+                                    ColumnesConsulta columnesConsulta,
                                     List<IndicadorAgregacio> allIndicadors) {
-        for (IndicadorAgregacio indPerc : indicadorsPercentatge) {
-            int percIndex = allIndicadors.indexOf(indPerc);
+        String[] columnNames = columnesConsulta.getColumnNames();
+        for (int percIndex : columnesConsulta.getIndexColumnesPercentatge()) {
             String percColumnName = columnNames[percIndex + 1];
-            if (filteredIndicadors.contains(indPerc)) {
-                // Calcular percentatges per indicadors sense altres agregacions
+            if (columnesConsulta.getIndexColumnesFiltrades().contains(percIndex + 1)) {
+                // Calcular percentatges per indicadors sense altres agregacions SUM
                 result = calculatePercentages(result, percColumnName);
             } else {
-                // Càlcul percentatges a partir d'altres agregacions
-                result = calculateDependentPercentages(result, indPerc, allIndicadors, columnNames);
+                // Càlcul percentatges a partir d'una columna SUM del mateix indicador
+                result = calculateDependentPercentages(result, percIndex, allIndicadors, columnNames);
             }
         }
         return result;
@@ -354,24 +349,22 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         double total = result.stream()
                 .mapToDouble(row -> parseRowValue(row, columnName))
                 .sum();
-        if (total == 0) {
-            return result;
-        }
         return result.stream()
             .map(row -> {
-                Map<String, String> newRow = new HashMap<>(row);
+                Map<String, String> newRow = new LinkedHashMap<>(row);
                 double value = parseRowValue(row, columnName);
-                newRow.put(columnName, NUMBER_FORMAT.format((value / total) * 100));
+                String formatted = (total == 0) ? "0" : formatNumber((value / total) * 100);
+                newRow.put(columnName, formatted);
                 return newRow;
             })
             .collect(Collectors.toList());
     }
 
     private List<Map<String, String>> calculateDependentPercentages(List<Map<String, String>> result,
-                                               IndicadorAgregacio indPerc,
+                                               int percIndex,
                                                List<IndicadorAgregacio> allIndicadors,
                                                String[] columnNames) {
-        int percIndex = allIndicadors.indexOf(indPerc);
+        IndicadorAgregacio indPerc = allIndicadors.get(percIndex);
         int baseIndex = findBaseIndex(indPerc, allIndicadors);
         if (baseIndex < 0) {
             return result;
@@ -383,9 +376,9 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 .sum();
         return result.stream()
             .map(row -> {
-                Map<String, String> newRow = new HashMap<>(row);
+                Map<String, String> newRow = new LinkedHashMap<>(row);
                 double baseValue = parseRowValue(row, baseColumnName);
-                String resultValue = (total == 0) ? "0" : NUMBER_FORMAT.format((baseValue / total) * 100);
+                String resultValue = (total == 0) ? "0" : formatNumber((baseValue / total) * 100);
                 newRow.put(percColumnName, resultValue);
                 return newRow;
             })
@@ -410,8 +403,6 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         try {
             return Double.parseDouble(value.replace(",", "."));
         } catch (NumberFormatException e) {
-            // Pot passar si la columna base d'un percentatge no és numèrica (p. ex. FIRST_SEEN/LAST_SEEN, una data)
-            // en widgets guardats abans de la validació que ho impedeix. Es tracta com a 0 en lloc de trencar la consulta.
             log.warn("Valor no numèric a la columna {} en calcular un percentatge: {}", columnName, value);
             return 0;
         }
@@ -468,8 +459,14 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         if (valor instanceof Timestamp) {
             return ((Timestamp) valor).toLocalDateTime().toLocalDate().format(DATE_FORMATTER);
         }
+        if (valor instanceof java.sql.Date) {
+            return ((java.sql.Date) valor).toLocalDate().format(DATE_FORMATTER);
+        }
+        if (valor instanceof LocalDate) {
+            return ((LocalDate) valor).format(DATE_FORMATTER);
+        }
         if (valor instanceof Number) {
-            return NUMBER_FORMAT.format(((Number) valor).doubleValue());
+            return formatNumber(((Number) valor).doubleValue());
         }
         return valor.toString();
     }
@@ -479,41 +476,34 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         private static final String GROUP_COLUMN_NAME = "agrupacio";
 
         List<IndicadorAgregacio> allIndicadors;
-        List<IndicadorAgregacio> indicadorsPercentatge;
+        List<Integer> indexColumnesPercentatge;
         List<IndicadorAgregacio> indicadorsFiltrats;
         String[] columnNames;
-        String[] columnNamesForQuery;
         List<Integer> indexColumnesFiltrades;
 
         public ColumnesConsulta(List<IndicadorAgregacio> allIndicadors) {
             this.allIndicadors = allIndicadors;
-            this.indicadorsPercentatge = filterIndicadorsPercentatge(allIndicadors);
-            this.indicadorsFiltrats = filterIndicadorsQuery(allIndicadors);
             this.columnNames = generateColumnNames(allIndicadors);
-            this.columnNamesForQuery = generateFilteredColumnNames(columnNames, indicadorsFiltrats, allIndicadors);
-            this.indexColumnesFiltrades = getFilteredColumnIndexes(columnNames, columnNamesForQuery);
-        }
+            this.indexColumnesPercentatge = new ArrayList<>();
+            this.indicadorsFiltrats = new ArrayList<>();
+            this.indexColumnesFiltrades = new ArrayList<>();
 
-        private List<IndicadorAgregacio> filterIndicadorsPercentatge(List<IndicadorAgregacio> indicadors) {
-            return indicadors.stream()
-                    .filter(i -> TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio()))
-                    .collect(Collectors.toList());
-        }
+            Set<String> codisAmbSum = allIndicadors.stream()
+                .filter(i -> TableColumnsEnum.SUM.equals(i.getAgregacio()))
+                .map(IndicadorAgregacio::getIndicadorCodi)
+                .collect(Collectors.toSet());
 
-        private List<IndicadorAgregacio> filterIndicadorsQuery(List<IndicadorAgregacio> indicadors) {
-            Map<String, List<IndicadorAgregacio>> porCodigo = indicadors.stream()
-                .collect(Collectors.groupingBy(IndicadorAgregacio::getIndicadorCodi));
-            return indicadors.stream()
-                .filter(i -> {
-                    if (!TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio())) {
-                        return true;
-                    }
-                    List<IndicadorAgregacio> delMismoCodigo = porCodigo.get(i.getIndicadorCodi());
-                    boolean teColumnaSum = delMismoCodigo.stream()
-                        .anyMatch(j -> TableColumnsEnum.SUM.equals(j.getAgregacio()));
-                    return !teColumnaSum;
-                })
-                .collect(Collectors.toList());
+            for (int i = 0; i < allIndicadors.size(); i++) {
+                IndicadorAgregacio ind = allIndicadors.get(i);
+                boolean esPercentatge = TableColumnsEnum.PERCENTAGE.equals(ind.getAgregacio());
+                if (esPercentatge) {
+                    this.indexColumnesPercentatge.add(i);
+                }
+                if (!esPercentatge || !codisAmbSum.contains(ind.getIndicadorCodi())) {
+                    this.indicadorsFiltrats.add(ind);
+                    this.indexColumnesFiltrades.add(i + 1);
+                }
+            }
         }
 
         private String[] generateColumnNames(List<IndicadorAgregacio> indicadors) {
@@ -523,34 +513,6 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 columnNames.add("col" + i);
             }
             return columnNames.toArray(new String[0]);
-        }
-
-        private String[] generateFilteredColumnNames(String[] columnNames, List<IndicadorAgregacio> filteredIndicadors, List<IndicadorAgregacio> allIndicadors) {
-            String[] result = new String[filteredIndicadors.size() + 1];
-            result[0] = GROUP_COLUMN_NAME;
-            int queryIndex = 1;
-            for (int i = 1; i < columnNames.length; i++) {
-                if (filteredIndicadors.contains(allIndicadors.get(i - 1))) {
-                    result[queryIndex++] = columnNames[i];
-                }
-            }
-            return result;
-        }
-
-        private List<Integer> getFilteredColumnIndexes(String[] columnNames, String[] columnNamesForQuery) {
-            List<Integer> indexList = new ArrayList<>();
-            for (int i = 0; i < columnNames.length; i++) {
-                if (isColumnPresent(columnNamesForQuery, columnNames[i])) {
-                    indexList.add(i);
-                }
-            }
-            // Eliminal la columna de agrupació
-            indexList.remove(0);
-            return indexList;
-        }
-
-        private boolean isColumnPresent(String[] filteredColumnNames, String columnName) {
-            return Arrays.asList(filteredColumnNames).contains(columnName);
         }
     }
 

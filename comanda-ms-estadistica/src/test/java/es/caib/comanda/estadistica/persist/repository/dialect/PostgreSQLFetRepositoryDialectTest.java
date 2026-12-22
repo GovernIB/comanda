@@ -33,7 +33,7 @@ public class PostgreSQLFetRepositoryDialectTest {
         String query = removeConsecutiveSpaces(dialect.getFindByEntornAppIdAndTempsDataBetweenAndDimensionValueQuery());
         String expectedQuery = removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
             "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-            "AND f.dimensions_json::jsonb->>:dimensioCodi = :dimensioValor");
+            "AND CAST(f.dimensions_json AS jsonb)->>:dimensioCodi = :dimensioValor");
         assertNotNull(query);
         assertEquals(expectedQuery, query);
     }
@@ -43,7 +43,7 @@ public class PostgreSQLFetRepositoryDialectTest {
         String query = removeConsecutiveSpaces(dialect.getFindByEntornAppIdAndTempsDataBetweenAndDimensionValuesQuery());
         String expectedQuery = removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
             "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-            "AND f.dimensions_json::jsonb->>:dimensioCodi IN (:dimensioValor)");
+            "AND CAST(f.dimensions_json AS jsonb)->>:dimensioCodi IN (:dimensioValor)");
         assertNotNull(query);
         assertEquals(expectedQuery, query);
     }
@@ -62,14 +62,14 @@ public class PostgreSQLFetRepositoryDialectTest {
             Arguments.of("Test Empty Dimensions", new HashMap<>(), removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id WHERE f.entorn_app_id = :entornAppId AND t.data = :data ")),
             Arguments.of("Test Single Dimension with Single Value (departament=RRHH)", Map.of("departament", List.of("RRHH")),
                 removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
-                    "WHERE f.entorn_app_id = :entornAppId AND t.data = :data AND f.dimensions_json::jsonb->>'departament' = 'RRHH' ")),
+                    "WHERE f.entorn_app_id = :entornAppId AND t.data = :data AND CAST(f.dimensions_json AS jsonb)->>'departament' = 'RRHH' ")),
             Arguments.of("Test Single Dimension with Multiple Values (departament=RRHH,IT)", Map.of("departament", List.of("RRHH", "IT")),
                 removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
-                    "WHERE f.entorn_app_id = :entornAppId AND t.data = :data AND f.dimensions_json::jsonb->>'departament' IN ('RRHH','IT') ")),
+                    "WHERE f.entorn_app_id = :entornAppId AND t.data = :data AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') ")),
             Arguments.of("Test Multiple Dimensions with Mixed Values", new LinkedHashMap<>() {{ put("departament", List.of("RRHH", "IT")); put("area", List.of("Finance")); }},
                 removeConsecutiveSpaces("SELECT f.* FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data = :data " +
-                    "AND f.dimensions_json::jsonb->>'departament' IN ('RRHH','IT') AND f.dimensions_json::jsonb->>'area' = 'Finance' "))
+                    "AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') AND CAST(f.dimensions_json AS jsonb)->>'area' = 'Finance' "))
         );
     }
 
@@ -85,10 +85,10 @@ public class PostgreSQLFetRepositoryDialectTest {
         return Stream.of(
             Arguments.of("Test Null Dimensions", null, ""),
             Arguments.of("Test Empty Dimensions", new HashMap<>(), ""),
-            Arguments.of("Test Single Dimension with Single Value", Map.of("departament", List.of("RRHH")), removeConsecutiveSpaces("AND f.dimensions_json::jsonb->>'departament' = 'RRHH' ")),
-            Arguments.of("Test Single Dimension with Multiple Values", Map.of("departament", List.of("RRHH", "IT")), removeConsecutiveSpaces("AND f.dimensions_json::jsonb->>'departament' IN ('RRHH','IT') ")),
+            Arguments.of("Test Single Dimension with Single Value", Map.of("departament", List.of("RRHH")), removeConsecutiveSpaces("AND CAST(f.dimensions_json AS jsonb)->>'departament' = 'RRHH' ")),
+            Arguments.of("Test Single Dimension with Multiple Values", Map.of("departament", List.of("RRHH", "IT")), removeConsecutiveSpaces("AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') ")),
             Arguments.of("Test Multiple Dimensions", new LinkedHashMap<>() {{ put("departament", List.of("RRHH", "IT")); put("area", List.of("Finance")); }},
-                removeConsecutiveSpaces("AND f.dimensions_json::jsonb->>'departament' IN ('RRHH','IT') AND f.dimensions_json::jsonb->>'area' = 'Finance' "))
+                removeConsecutiveSpaces("AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') AND CAST(f.dimensions_json AS jsonb)->>'area' = 'Finance' "))
         );
     }
 }

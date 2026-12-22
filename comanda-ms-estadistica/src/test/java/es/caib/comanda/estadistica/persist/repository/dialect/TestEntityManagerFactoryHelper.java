@@ -16,12 +16,12 @@ import java.util.Properties;
  * {@link FetRepositoryCustomImpl} i {@link FetRepositoryDialectFactory} funcionals per validar el flux complet
  * (binding de {@code LocalDate}, indexació posicional {@code Object[]}, formatació de cel·les i percentatges).
  */
-final class TestEntityManagerFactoryHelper {
+public final class TestEntityManagerFactoryHelper {
 
     private TestEntityManagerFactoryHelper() {
     }
 
-    static Handle create(DataSource dataSource, String hibernateDialectClassName) {
+    public static Handle create(DataSource dataSource, String hibernateDialectClassName) {
         LocalContainerEntityManagerFactoryBean factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(dataSource);
         factoryBean.setPackagesToScan(TestEntityManagerFactoryHelper.class.getPackageName());
@@ -43,7 +43,7 @@ final class TestEntityManagerFactoryHelper {
         return new Handle(factoryBean, emf, entityManager, dialectFactory, repository);
     }
 
-    static FetRepositoryDialectFactory createDialectFactory(EntityManagerFactory emf) {
+    public static FetRepositoryDialectFactory createDialectFactory(EntityManagerFactory emf) {
         FetRepositoryDialectFactory dialectFactory = new FetRepositoryDialectFactory();
         ReflectionTestUtils.setField(dialectFactory, "oracleFetRepositoryDialect", new OracleFetRepositoryDialect());
         ReflectionTestUtils.setField(dialectFactory, "postgreSQLFetRepositoryDialect", new PostgreSQLFetRepositoryDialect());
@@ -52,7 +52,7 @@ final class TestEntityManagerFactoryHelper {
         return dialectFactory;
     }
 
-    static final class Handle implements AutoCloseable {
+    public static final class Handle implements AutoCloseable {
         private final LocalContainerEntityManagerFactoryBean factoryBean;
         private final EntityManagerFactory entityManagerFactory;
         private final EntityManager entityManager;
@@ -71,19 +71,19 @@ final class TestEntityManagerFactoryHelper {
             this.repository = repository;
         }
 
-        EntityManagerFactory entityManagerFactory() {
+        public EntityManagerFactory entityManagerFactory() {
             return entityManagerFactory;
         }
 
-        EntityManager entityManager() {
+        public EntityManager entityManager() {
             return entityManager;
         }
 
-        FetRepositoryDialectFactory dialectFactory() {
+        public FetRepositoryDialectFactory dialectFactory() {
             return dialectFactory;
         }
 
-        FetRepositoryCustomImpl repository() {
+        public FetRepositoryCustomImpl repository() {
             return repository;
         }
 

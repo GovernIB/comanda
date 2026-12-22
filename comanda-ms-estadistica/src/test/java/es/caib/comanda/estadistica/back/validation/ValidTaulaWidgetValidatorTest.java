@@ -109,9 +109,9 @@ public class ValidTaulaWidgetValidatorTest {
     }
 
     @Test
-    void testInvalidPercentageCombinedWithFirstSeenOfSameIndicador() {
-        // Percentatge que derivaria d'una columna base FIRST_SEEN/LAST_SEEN del mateix indicador (una data,
-        // no un número): ha de fallar la validació (veure comentari a ValidTaulaWidgetValidator.validateColumnes).
+    void testValidPercentageCombinedWithFirstSeenOfSameIndicador() {
+        // Des que FetRepositoryCustomImpl només deriva PERCENTAGE d'una columna SUM, combinar PERCENTAGE
+        // amb FIRST_SEEN del mateix indicador executa PERCENTAGE de manera autònoma (via SUM SQL) i és vàlid.
         EstadisticaTaulaWidget widget = newWidget();
 
         IndicadorTaula ind1 = newColumna(1L, "Visites", TableColumnsEnum.PERCENTAGE);
@@ -119,11 +119,11 @@ public class ValidTaulaWidgetValidatorTest {
 
         widget.setColumnes(Arrays.asList(ind1, ind2));
 
-        assertFalse(validator.isValid(widget, context));
+        assertTrue(validator.isValid(widget, context));
     }
 
     @Test
-    void testInvalidPercentageCombinedWithLastSeenOfSameIndicador() {
+    void testValidPercentageCombinedWithLastSeenOfSameIndicador() {
         EstadisticaTaulaWidget widget = newWidget();
 
         IndicadorTaula ind1 = newColumna(1L, "Visites", TableColumnsEnum.PERCENTAGE);
@@ -131,7 +131,7 @@ public class ValidTaulaWidgetValidatorTest {
 
         widget.setColumnes(Arrays.asList(ind1, ind2));
 
-        assertFalse(validator.isValid(widget, context));
+        assertTrue(validator.isValid(widget, context));
     }
 
     @Test
@@ -214,5 +214,36 @@ public class ValidTaulaWidgetValidatorTest {
         widget.setColumnes(Arrays.asList(ind1));
 
         assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidIndicadorAmbIdNull_noLlancaNpe() {
+        EstadisticaTaulaWidget widget = newWidget();
+        IndicadorTaula ind = new IndicadorTaula();
+        ind.setIndicador(new es.caib.comanda.ms.logic.intf.model.ResourceReference<>());
+        ind.setTitol("Sense ID");
+        ind.setAgregacio(TableColumnsEnum.SUM);
+        widget.setColumnes(Arrays.asList(ind));
+
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidColumnaOrdenacioForaDeRangILimitNoPositiu() {
+        EstadisticaTaulaWidget widget = newWidget();
+        widget.setColumnes(Arrays.asList(newColumna(1L, "Visites", TableColumnsEnum.SUM)));
+
+        widget.setColumnaOrdenacio(1); // fora de rang (només hi ha índex 0)
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setColumnaOrdenacio(-1);
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setColumnaOrdenacio(0);
+        widget.setLimitResultats(0);
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setLimitResultats(10);
+        assertTrue(validator.isValid(widget, context));
     }
 }

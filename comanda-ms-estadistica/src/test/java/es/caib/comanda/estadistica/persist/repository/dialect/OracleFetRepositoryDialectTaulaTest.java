@@ -66,7 +66,7 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "FROM ( " +
                     "    SELECT t.anualitat, t.trimestre, t.mes, " +
                     "    JSON_VALUE(f.dimensions_json, '$.\"departament\"') AS agrupacio, " +
-                    "    SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                    "    SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -91,8 +91,8 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "FROM ( " +
                     "   SELECT t.anualitat, t.trimestre, t.mes, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_MES " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES, " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_MES " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -117,11 +117,11 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "FROM (" +
                     "SELECT agrupacio, " +
                     "SUM(sum_fets_visites_MES) AS total_sum_visites_MES, " +
-                    "null AS first_seen_sessions_DIA " +
+                    "CAST(NULL AS DATE) AS first_seen_sessions_DIA " +
                     "FROM ( " +
                     "   SELECT t.anualitat, t.trimestre, t.mes, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"usuari\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -131,12 +131,12 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "GROUP BY agrupacio " +
                     "UNION ALL " +
                     "SELECT agrupacio, " +
-                    "null AS total_sum_visites_MES, " +
-                    "CASE WHEN SUM(sum_fets_sessions_DIA) > 0 THEN MIN(data) ELSE NULL END AS first_seen_sessions_DIA " +
+                    "CAST(NULL AS NUMBER) AS total_sum_visites_MES, " +
+                    "MIN(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS first_seen_sessions_DIA " +
                     "FROM ( " +
                     "   SELECT t.data, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"usuari\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_DIA " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -163,11 +163,11 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "FROM (" +
                     "SELECT agrupacio, " +
                     "SUM(sum_fets_visites_MES) AS total_sum_visites_MES, " +
-                    "null AS last_seen_sessions_DIA " +
+                    "CAST(NULL AS DATE) AS last_seen_sessions_DIA " +
                     "FROM ( " +
                     "   SELECT t.anualitat, t.trimestre, t.mes, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -177,12 +177,12 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "GROUP BY agrupacio " +
                     "UNION ALL " +
                     "SELECT agrupacio, " +
-                    "null AS total_sum_visites_MES, " +
-                    "CASE WHEN SUM(sum_fets_sessions_DIA) > 0 THEN MAX(data) ELSE NULL END AS last_seen_sessions_DIA " +
+                    "CAST(NULL AS NUMBER) AS total_sum_visites_MES, " +
+                    "MAX(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS last_seen_sessions_DIA " +
                     "FROM ( " +
                     "   SELECT t.data, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_DIA " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -212,8 +212,8 @@ public class OracleFetRepositoryDialectTaulaTest {
                     "FROM ( " +
                     "   SELECT t.anualitat, t.trimestre, t.mes, " +
                     "   JSON_VALUE(f.dimensions_json, '$.\"departament\"') AS agrupacio, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES, " +
-                    "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_MES " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES, " +
+                    "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_MES " +
                     "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "   WHERE f.entorn_app_id = :entornAppId " +
                     "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -269,11 +269,11 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("FROM ("),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_visites_MES) AS average_result_visites_MES"),
-                    removeConsecutiveSpaces("null AS average_result_sessions_TRIMESTRE"),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_sessions_TRIMESTRE"),
                     removeConsecutiveSpaces("FROM ( " +
                         "   SELECT t.anualitat, t.trimestre, t.mes, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -284,11 +284,11 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("UNION ALL "),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_sessions_TRIMESTRE) AS average_result_sessions_TRIMESTRE"),
-                    removeConsecutiveSpaces("null AS average_result_visites_MES"),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_visites_MES"),
                     removeConsecutiveSpaces("FROM ( " +
                         "   SELECT t.anualitat, t.trimestre, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_TRIMESTRE " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_TRIMESTRE " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -318,11 +318,11 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("FROM ("),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_visites_MES) AS average_result_visites_MES"),
-                    removeConsecutiveSpaces("null AS first_seen_sessions_DIA"),
+                    removeConsecutiveSpaces("CAST(NULL AS DATE) AS first_seen_sessions_DIA"),
                     removeConsecutiveSpaces("FROM ( " +
                         "   SELECT t.anualitat, t.trimestre, t.mes, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -332,12 +332,12 @@ public class OracleFetRepositoryDialectTaulaTest {
                         "GROUP BY agrupacio "),
                     removeConsecutiveSpaces("UNION ALL "),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
-                    removeConsecutiveSpaces("CASE WHEN SUM(sum_fets_sessions_DIA) > 0 THEN MIN(data) ELSE NULL END AS first_seen_sessions_DIA"),
-                    removeConsecutiveSpaces("null AS average_result_visites_MES"),
+                    removeConsecutiveSpaces("MIN(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS first_seen_sessions_DIA"),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_visites_MES"),
                     removeConsecutiveSpaces("FROM ( " +
                         "   SELECT t.data, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_DIA " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -367,10 +367,10 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("FROM ("),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_visites_MES) AS average_result_visites_MES"),
-                    removeConsecutiveSpaces("null AS average_result_sessions_TRIMESTRE"),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_sessions_TRIMESTRE"),
                     removeConsecutiveSpaces("FROM ( SELECT t.anualitat, t.trimestre, t.mes, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -380,10 +380,10 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("UNION ALL "),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_sessions_TRIMESTRE) AS average_result_sessions_TRIMESTRE"),
-                    removeConsecutiveSpaces("null AS average_result_visites_MES"),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_visites_MES"),
                     removeConsecutiveSpaces("FROM ( SELECT t.anualitat, t.trimestre, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_TRIMESTRE " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_TRIMESTRE " +
                         "   FROM com_est_fet f " +
                         "   JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
@@ -413,10 +413,10 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("FROM ("),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("SUM(sum_fets_visites_MES) AS total_sum_visites_MES"),
-                    removeConsecutiveSpaces("null AS average_result_sessions_TRIMESTRE "),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS average_result_sessions_TRIMESTRE "),
                     removeConsecutiveSpaces("FROM ( SELECT t.anualitat, t.trimestre, t.mes, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio, " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                         "   FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +
                         "   AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -426,10 +426,10 @@ public class OracleFetRepositoryDialectTaulaTest {
                     removeConsecutiveSpaces("UNION ALL "),
                     removeConsecutiveSpaces("SELECT agrupacio, "),
                     removeConsecutiveSpaces("AVG(sum_fets_sessions_TRIMESTRE) AS average_result_sessions_TRIMESTRE"),
-                    removeConsecutiveSpaces("null AS total_sum_visites_MES "),
+                    removeConsecutiveSpaces("CAST(NULL AS NUMBER) AS total_sum_visites_MES "),
                     removeConsecutiveSpaces("FROM ( SELECT t.anualitat, t.trimestre, " +
                         "   JSON_VALUE(f.dimensions_json, '$.\"area\"') AS agrupacio,   " +
-                        "   SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_TRIMESTRE " +
+                        "   SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_TRIMESTRE " +
                         "   FROM com_est_fet f " +
                         "   JOIN com_est_temps t ON f.temps_id = t.id " +
                         "   WHERE f.entorn_app_id = :entornAppId " +

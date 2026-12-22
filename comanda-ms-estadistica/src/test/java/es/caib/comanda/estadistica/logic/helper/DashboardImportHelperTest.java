@@ -2100,5 +2100,43 @@ class DashboardImportHelperTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getNom()).isEqualTo("Plantilla Amb Espais");
     }
+
+    @Test
+    @DisplayName("validateDashboardExport: rebutja combinacions d'agregació invàlides en widgets exportats")
+    void validateDashboardExport_ambAgregacionsInvalides_llancaIllegalArgumentException() {
+        DashboardExport export = new DashboardExport();
+        DashboardItemExport item = new DashboardItemExport();
+        EstadisticaSimpleWidgetExport simple = new EstadisticaSimpleWidgetExport();
+        IndicadorTaulaExport ind = new IndicadorTaulaExport();
+        ind.setIndicadorCodi("visites");
+        ind.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.PERCENTAGE);
+        simple.setIndicadorInfo(ind);
+        item.setWidget(simple);
+        export.setItems(List.of(item));
+
+        when(validator.validate(export)).thenReturn(Collections.emptySet());
+
+        assertThatThrownBy(() -> dashboardImportHelper.validateDashboardExport(List.of(export)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("dadesInvalides");
+    }
+
+    @Test
+    @DisplayName("importWidget: elimina unitatAgregacio quan l'agregació no la permet (p. ex. INITIAL)")
+    void importWidget_ambUnitatAgregacioNoPermesa_laElimina() {
+        EstadisticaSimpleWidgetEntity widget = new EstadisticaSimpleWidgetEntity();
+        widget.setTitol("Simple Initial");
+        widget.setAppId(1L);
+        IndicadorTaulaEntity info = new IndicadorTaulaEntity();
+        info.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.INITIAL);
+        info.setUnitatAgregacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        widget.setIndicadorInfo(info);
+
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Simple Initial")).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", widget, Collections.emptyList());
+
+        assertThat(info.getUnitatAgregacio()).isNull();
+    }
 }
 

@@ -21,8 +21,10 @@ public class IndicadorTaulaExport implements Serializable {
 
     @javax.validation.constraints.NotBlank
     private String indicadorCodi;
+    @javax.validation.constraints.NotNull
     private TableColumnsEnum agregacio;
     private PeriodeUnitat unitatAgregacio;
+    @javax.validation.constraints.Size(max = 64)
     private String titol;
     private IndicadorRolEnum rol;
 

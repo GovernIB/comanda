@@ -71,7 +71,7 @@ public class OracleFetRepositoryDialectSimpleTest {
                 removeConsecutiveSpaces("SELECT SUM(sum_fets_visites_DIA) AS total_sum_visites_DIA " +
                     "FROM ( " +
                     "    SELECT t.data, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_DIA " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -88,7 +88,7 @@ public class OracleFetRepositoryDialectSimpleTest {
                 removeConsecutiveSpaces("SELECT AVG(sum_fets_visites_MES) AS average_result_visites_MES " +
                     "FROM ( " +
                     "    SELECT t.anualitat, t.trimestre, t.mes, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_MES " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -104,13 +104,13 @@ public class OracleFetRepositoryDialectSimpleTest {
                 null,
                 removeConsecutiveSpaces("SELECT SUM(sum_fets_visites_SETMANA) AS total_sum_visites_SETMANA " +
                     "FROM ( " +
-                    "    SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_SETMANA " +
+                    "    SELECT t.anualitat, t.setmana, " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_SETMANA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') = 'RRHH' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana)")
+                    "GROUP BY t.anualitat, t.setmana)")
             ),
             // Test 4: Single dimension with multiple values, FIRST_SEEN aggregation, TRIMESTRE period
             Arguments.of(
@@ -120,10 +120,10 @@ public class OracleFetRepositoryDialectSimpleTest {
                 TableColumnsEnum.FIRST_SEEN,
                 PeriodeUnitat.TRIMESTRE,
                 null,
-                removeConsecutiveSpaces("SELECT CASE WHEN SUM(sum_fets_visites_DIA) > 0 THEN MIN(data) ELSE NULL END AS first_seen_visites_DIA " +
+                removeConsecutiveSpaces("SELECT MIN(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS first_seen_visites_DIA " +
                     "FROM ( " +
                     "    SELECT t.data, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_DIA " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -141,10 +141,10 @@ public class OracleFetRepositoryDialectSimpleTest {
                 TableColumnsEnum.LAST_SEEN,
                 PeriodeUnitat.ANY,
                 null,
-                removeConsecutiveSpaces("SELECT CASE WHEN SUM(sum_fets_visites_DIA) > 0 THEN MAX(data) ELSE NULL END AS last_seen_visites_DIA " +
+                removeConsecutiveSpaces("SELECT MAX(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS last_seen_visites_DIA " +
                     "FROM ( " +
                     "    SELECT t.data, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"visites\"'))) AS sum_fets_visites_DIA " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -166,7 +166,7 @@ public class OracleFetRepositoryDialectSimpleTest {
                 removeConsecutiveSpaces("SELECT SUM(sum_fets_usuaris_DIA) AS total_sum_usuaris_DIA " +
                     "FROM ( " +
                     "    SELECT t.data, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"usuaris\"'))) AS sum_fets_usuaris_DIA " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"usuaris\"' RETURNING NUMBER)) AS sum_fets_usuaris_DIA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
@@ -185,7 +185,7 @@ public class OracleFetRepositoryDialectSimpleTest {
                 removeConsecutiveSpaces("SELECT AVG(sum_fets_sessions_MES) AS average_result_sessions_MES " +
                     "FROM ( " +
                     "    SELECT t.anualitat, t.trimestre, t.mes, " +
-                    "        SUM(TO_NUMBER(JSON_VALUE(f.indicadors_json, '$.\"sessions\"'))) AS sum_fets_sessions_MES " +
+                    "        SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_MES " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +

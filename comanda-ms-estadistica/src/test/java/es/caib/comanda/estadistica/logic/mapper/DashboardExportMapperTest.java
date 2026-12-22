@@ -249,6 +249,10 @@ class DashboardExportMapperTest {
         // Given
         EstadisticaTaulaWidgetEntity widget = new EstadisticaTaulaWidgetEntity();
         widget.setId(1L);
+        widget.setAmagarFilesZero(true);
+        widget.setColumnaOrdenacio(0);
+        widget.setDireccioOrdenacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.OrdreDireccioEnum.DESC);
+        widget.setLimitResultats(15);
 
         DimensioEntity dimensio = new DimensioEntity();
         dimensio.setCodi("DIM002");
@@ -267,6 +271,10 @@ class DashboardExportMapperTest {
         assertEquals(WidgetTipus.TAULA, taulaExport.getTipus());
         assertEquals(dimensio.getCodi(), taulaExport.getDimensioAgrupacioCodi());
         assertEquals(atributs, taulaExport.getAtributsVisuals());
+        assertEquals(Boolean.TRUE, taulaExport.getAmagarFilesZero());
+        assertEquals(0, taulaExport.getColumnaOrdenacio());
+        assertEquals(es.caib.comanda.estadistica.logic.intf.model.enumerats.OrdreDireccioEnum.DESC, taulaExport.getDireccioOrdenacio());
+        assertEquals(15, taulaExport.getLimitResultats());
     }
 
     @Test
@@ -507,6 +515,10 @@ class DashboardExportMapperTest {
 
         EstadisticaTaulaWidgetExport widgetExport = new EstadisticaTaulaWidgetExport();
         widgetExport.setDimensioAgrupacioCodi(dimensio.getCodi());
+        widgetExport.setAmagarFilesZero(true);
+        widgetExport.setColumnaOrdenacio(1);
+        widgetExport.setDireccioOrdenacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.OrdreDireccioEnum.ASC);
+        widgetExport.setLimitResultats(20);
         AtributsVisualsTaula atributs = new AtributsVisualsTaula();
         widgetExport.setAtributsVisuals(atributs);
         itemExport.setWidget(widgetExport);
@@ -524,6 +536,28 @@ class DashboardExportMapperTest {
         assertEquals(app.getId(), taulaEntity.getAppId());
         assertEquals(dimensio, taulaEntity.getDimensioAgrupacio());
         assertEquals("{\"taula\":true}", taulaEntity.getAtributsVisualsJson());
+        assertEquals(Boolean.TRUE, taulaEntity.getAmagarFilesZero());
+        assertEquals(1, taulaEntity.getColumnaOrdenacio());
+        assertEquals(es.caib.comanda.estadistica.logic.intf.model.enumerats.OrdreDireccioEnum.ASC, taulaEntity.getDireccioOrdenacio());
+        assertEquals(20, taulaEntity.getLimitResultats());
+    }
+
+    @Test
+    void testToWidgetEntity_TaulaWidgetSenseAmagarFilesZero_posaFalsePerDefecte() {
+        DashboardItemExport itemExport = new DashboardItemExport();
+        itemExport.setEntornCodi(entorn.getCodi());
+        itemExport.setAppCodi(app.getCodi());
+
+        EstadisticaTaulaWidgetExport widgetExport = new EstadisticaTaulaWidgetExport();
+        widgetExport.setDimensioAgrupacioCodi(dimensio.getCodi());
+        widgetExport.setAmagarFilesZero(null);
+        itemExport.setWidget(widgetExport);
+
+        EstadisticaWidgetEntity result = mapper.toWidgetEntity(itemExport, estadisticaClientHelper, atributsVisualsHelper,
+                indicadorRepository, dimensioRepository, dimensioValorRepository);
+
+        assertInstanceOf(EstadisticaTaulaWidgetEntity.class, result);
+        assertEquals(Boolean.FALSE, ((EstadisticaTaulaWidgetEntity) result).getAmagarFilesZero());
     }
 
     @Test

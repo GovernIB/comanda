@@ -13,6 +13,7 @@ import es.caib.comanda.estadistica.logic.intf.model.estadistiques.TipusDimensioE
 import es.caib.comanda.estadistica.persist.entity.estadistiques.*;
 import es.caib.comanda.estadistica.persist.repository.*;
 import es.caib.comanda.model.v1.estadistica.*;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import es.caib.comanda.ms.logic.intf.util.I18nUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 
 /**
  * Lògica comuna per a obtenir i consultar informació estadística de les apps.
@@ -68,6 +71,7 @@ public class EstadisticaHelper {
     private final UnitatsOrganitzativesPluginDir3 unitatsOrganitzativesPluginDir3;
     private final EntitatResolverHelper entitatResolverHelper;
     private final UnitatOrganitzativaHelper unitatOrganitzativaHelper;
+    private final CacheHelper cacheHelper;
 
     private static final ConcurrentHashMap<Long, Object> LOCKS = new ConcurrentHashMap<>();
 
@@ -819,6 +823,10 @@ public class EstadisticaHelper {
         // Guardar els fets restants
         if (!fetsPerGuardar.isEmpty()) {
             fetRepository.saveAll(fetsPerGuardar);
+        }
+
+        if (cacheHelper != null) {
+            cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
         }
     }
 

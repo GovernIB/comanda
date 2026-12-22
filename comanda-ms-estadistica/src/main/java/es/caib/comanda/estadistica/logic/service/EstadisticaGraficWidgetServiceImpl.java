@@ -138,6 +138,7 @@ public class EstadisticaGraficWidgetServiceImpl extends BaseMutableResourceServi
         if (fieldName.equals(WidgetBaseResource.Fields.aplicacio) && !Objects.equals(previous.getAplicacio(), fieldValue)) {
             changes.put(WidgetBaseResource.Fields.dimensionsValor, null);
             changes.put(EstadisticaGraficWidget.Fields.indicador, null);
+            changes.put(EstadisticaGraficWidget.Fields.indicadorMax, null);
             changes.put(EstadisticaGraficWidget.Fields.descomposicioDimensio, null);
             if (previous.getIndicadorsInfo() != null) {
                 var indicadorsInfoWithoutIndicador = previous.getIndicadorsInfo().stream()

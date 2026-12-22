@@ -50,6 +50,7 @@ class FetServiceImplTest {
     @Mock private TempsMapper tempsMapper;
     @Mock private FetMapper fetMapper;
     @Mock private ProcesBaixaPrioritatService procesBaixaPrioritatService;
+    @Mock private es.caib.comanda.ms.logic.helper.CacheHelper cacheHelper;
 
     @InjectMocks
     private FetServiceImpl fetService;
@@ -520,5 +521,17 @@ class FetServiceImplTest {
         // Assert
         assertThat(result).isTrue();
         verify(procesBaixaPrioritatService, times(1)).cancelarProces("proc-1");
+    }
+
+    @Test
+    @DisplayName("afterCreateSave, afterUpdateSave i afterDelete invaliden DASHBOARD_WIDGET_CACHE")
+    void operacionsMutables_invalidenCacheDeWidgets() {
+        FetEntity entity = new FetEntity();
+
+        fetService.afterCreateSave(entity, null, null, false);
+        fetService.afterUpdateSave(entity, null, null, false);
+        fetService.afterDelete(entity, null);
+
+        verify(cacheHelper, times(3)).evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
     }
 }

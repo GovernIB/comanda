@@ -490,4 +490,45 @@ class PeriodeResolverHelperTest {
         assertThat(result.start).isNull();
         assertThat(result.end).isEqualTo(end);
     }
+
+    @Test
+    @DisplayName("resolvePreviousPeriod: RELATIU ancorat a un filtre del passat no produeix un rang invertit")
+    void resolvePreviousPeriod_quanRelatiuAmbFiltreDelPassat_llavorsAncoraAlPeriodeActual() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.RELATIU)
+            .relatiuPuntReferencia(PeriodeAnchor.ARA)
+            .relatiuCount(10)
+            .relatiueUnitat(PeriodeUnitat.DIA)
+            .relatiuAlineacio(PeriodeAlineacio.ROLLING)
+            .build();
+        LocalDate pastStart = LocalDate.of(2024, 3, 1);
+        LocalDate pastEnd = LocalDate.of(2024, 3, 11);
+        PeriodeResolverHelper.PeriodeDates current = new PeriodeResolverHelper.PeriodeDates(pastStart, pastEnd);
+
+        PeriodeResolverHelper.PeriodeDates previous = PeriodeResolverHelper.resolvePreviousPeriod(periode, current);
+
+        assertThat(previous.start).isBeforeOrEqualTo(previous.end);
+        assertThat(previous.end).isEqualTo(LocalDate.of(2024, 2, 29));
+        assertThat(previous.start).isEqualTo(LocalDate.of(2024, 2, 20));
+    }
+
+    @Test
+    @DisplayName("resolvePreviousPeriod: RELATIU limitat per un filtre curt manté sempre start <= end")
+    void resolvePreviousPeriod_quanRelatiuAmbFiltreCurt_llavorsManteStartMenorIgualEnd() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.RELATIU)
+            .relatiuPuntReferencia(PeriodeAnchor.ARA)
+            .relatiuCount(10)
+            .relatiueUnitat(PeriodeUnitat.DIA)
+            .relatiuAlineacio(PeriodeAlineacio.ROLLING)
+            .build();
+        PeriodeResolverHelper.PeriodeDates current = new PeriodeResolverHelper.PeriodeDates(
+            LocalDate.of(2024, 6, 1), LocalDate.of(2024, 6, 5));
+
+        PeriodeResolverHelper.PeriodeDates previous = PeriodeResolverHelper.resolvePreviousPeriod(periode, current);
+
+        assertThat(previous.start).isBeforeOrEqualTo(previous.end);
+        assertThat(previous.start).isEqualTo(LocalDate.of(2024, 5, 27));
+        assertThat(previous.end).isEqualTo(LocalDate.of(2024, 5, 31));
+    }
 }

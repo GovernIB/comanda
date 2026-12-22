@@ -179,7 +179,6 @@ public interface DashboardExportMapper {
             );
             result.setTipus(WidgetTipus.SIMPLE);
         } else if (result instanceof EstadisticaGraficWidgetExport) {
-            // TODO: afegir mapeig de unitatAgregacio?
             ((EstadisticaGraficWidgetExport) result).setAtributsVisuals(
                 (es.caib.comanda.estadistica.logic.intf.model.atributsvisuals.AtributsVisualsGrafic) atributsVisualsHelper.getAtributsVisuals(widget)
             );
@@ -300,6 +299,7 @@ public interface DashboardExportMapper {
                                                        @Context DimensioValorRepository dimensioValorRepository);
 
     @Mapping(target = "dimensioAgrupacio", source = "dimensioAgrupacioCodi", qualifiedByName = "toDimensioEntity")
+    @Mapping(target = "amagarFilesZero", source = "amagarFilesZero", defaultValue = "false")
     EstadisticaTaulaWidgetEntity toTaulaWidgetEntity(EstadisticaTaulaWidgetExport dto,
                                                      @Context Long entornAppId,
                                                      @Context IndicadorRepository indicadorRepository,

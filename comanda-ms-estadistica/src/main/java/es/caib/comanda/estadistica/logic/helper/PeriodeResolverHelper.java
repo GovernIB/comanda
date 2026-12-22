@@ -319,7 +319,7 @@ public class PeriodeResolverHelper {
 
     /**
      * Calcula el període previ basat on el període actual.
-     * 
+     *
      * @param periode Període actual
      * @param currentPeriod Dates del període actual
      * @return The previous period dates
@@ -339,7 +339,20 @@ public class PeriodeResolverHelper {
                         .end(currentEnd.minusDays(days))
                         .build();
             case RELATIU:
-                // For relative periods, we double the count
+                // Per a períodes relatius, dupliquem el count ancorant-lo al final del període actual
+                // (no a LocalDate.now()) perquè respecti un eventual filtre de capçalera del dashboard
+                // i no produeixi mai un rang invertit (start > end). Si el període actual ha estat retallat
+                // per un filtre més curt que la finestra relativa, desplacem exactament la durada efectiva.
+                PeriodeDates anchorBounds = PeriodeDates.builder().end(currentEnd).build();
+                PeriodeDates unclampedCurrent = resolvePeriod(periode, anchorBounds);
+                LocalDate previousEnd = currentStart.minusDays(1);
+                if (unclampedCurrent != null && unclampedCurrent.getStart() != null
+                        && currentStart.isAfter(unclampedCurrent.getStart())) {
+                    return PeriodeDates.builder()
+                            .start(currentStart.minusDays(days))
+                            .end(previousEnd)
+                            .build();
+                }
                 Periode previousPeriode = Periode.builder()
                         .periodeMode(periode.getPeriodeMode())
                         .relatiuPuntReferencia(periode.getRelatiuPuntReferencia())
@@ -347,10 +360,14 @@ public class PeriodeResolverHelper {
                         .relatiueUnitat(periode.getRelatiueUnitat())
                         .relatiuAlineacio(periode.getRelatiuAlineacio())
                         .build();
-                PeriodeDates extendedPeriod = resolvePeriod(previousPeriode);
+                PeriodeDates extendedPeriod = resolvePeriod(previousPeriode, anchorBounds);
+                LocalDate previousStart = extendedPeriod != null ? extendedPeriod.getStart() : null;
+                if (previousStart == null || previousStart.isAfter(previousEnd)) {
+                    previousStart = currentStart.minusDays(days);
+                }
                 return PeriodeDates.builder()
-                        .start(extendedPeriod.getStart())
-                        .end(currentStart.minusDays(1))
+                        .start(previousStart)
+                        .end(previousEnd)
                         .build();
             case ABSOLUT:
                 switch (periode.getAbsolutTipus()) {

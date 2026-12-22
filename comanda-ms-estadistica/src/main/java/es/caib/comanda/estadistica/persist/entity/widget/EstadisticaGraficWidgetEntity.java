@@ -23,6 +23,7 @@ import javax.persistence.ForeignKey;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
+import javax.persistence.OrderBy;
 import java.util.List;
 
 /**
@@ -60,7 +61,8 @@ public class EstadisticaGraficWidgetEntity extends EstadisticaWidgetEntity<Estad
     @Enumerated(EnumType.STRING)
     private GraficValueTypeEnum tipusValors;
 
-    @OneToMany(mappedBy="widget", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy="widget", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("id")
     private List<IndicadorTaulaEntity> indicadorsInfo;
 
     // Per crear gràfics compostos, on s'indicarà una dimensió per descomposar.

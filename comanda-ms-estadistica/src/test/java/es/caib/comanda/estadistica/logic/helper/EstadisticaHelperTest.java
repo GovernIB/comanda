@@ -71,6 +71,8 @@ class EstadisticaHelperTest {
     @Mock
     private UnitatOrganitzativaHelper unitatOrganitzativaHelper;
     @Mock
+    private es.caib.comanda.ms.logic.helper.CacheHelper cacheHelper;
+    @Mock
     private I18nUtil i18nUtil;
     @Mock
     private ApplicationContext applicationContext;
@@ -1193,5 +1195,19 @@ class EstadisticaHelperTest {
                 new Object[]{3, 10, 4},
                 Locale.forLanguageTag("ca"));
         assertThat(msgApp).isEqualTo("S'han sincronitzat 3 entorns (10 indicadors i 4 dimensions)");
+    }
+
+    @Test
+    @DisplayName("crearFets: invalida DASHBOARD_WIDGET_CACHE després de desar els fets")
+    void crearFets_despresDeDesarFets_invalidaCacheDeWidgets() {
+        RegistreEstadistic reg = new RegistreEstadistic();
+        reg.setDimensions(List.of());
+        reg.setFets(List.of());
+        TempsEntity temps = new TempsEntity(LocalDate.of(2026, 3, 15));
+
+        ReflectionTestUtils.invokeMethod(estadisticaHelper, "crearFets", List.of(reg), temps, 10L);
+
+        verify(fetRepository).saveAll(anyList());
+        verify(cacheHelper).evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
     }
 }

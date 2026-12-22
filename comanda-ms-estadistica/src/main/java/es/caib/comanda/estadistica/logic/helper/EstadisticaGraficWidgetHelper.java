@@ -37,8 +37,8 @@ public class EstadisticaGraficWidgetHelper {
         if (TipusGraficDataEnum.VARIS_INDICADORS.equals(entity.getTipusDades())) {
             // Eliminar indicadors existents
             if (entity.getIndicadorsInfo() != null && !entity.getIndicadorsInfo().isEmpty()) {
-                indicadorTaulaRepository.deleteAll(entity.getIndicadorsInfo());
-                entity.getIndicadorsInfo().clear();
+                indicadorTaulaRepository.deleteAll(new ArrayList<>(entity.getIndicadorsInfo()));
+                replaceIndicadorsInfo(entity, new ArrayList<>());
             }
 
             if (resource.getIndicadorsInfo() == null) {
@@ -59,7 +59,7 @@ public class EstadisticaGraficWidgetHelper {
                         return columna;
                     }).collect(Collectors.toList());
             indicadorTaulaRepository.saveAll(indicadors);
-            entity.setIndicadorsInfo(indicadors);
+            replaceIndicadorsInfo(entity, indicadors);
         } else {
             IndicadorTaulaEntity indicadorTaulaEntity = findIndicadorTaulaByRol(entity, IndicadorRolEnum.VALOR);
             if (indicadorTaulaEntity == null) {
@@ -94,14 +94,36 @@ public class EstadisticaGraficWidgetHelper {
                 if (indicadorMaxEntity != null) {
                     novaLlista.add(indicadorMaxEntity);
                 }
-            } else {
-                // Ja no és DOS_INDICADORS: eliminar una possible fila MAXIM residual d'una configuració anterior.
-                IndicadorTaulaEntity maxResidual = findIndicadorTaulaByRol(entity, IndicadorRolEnum.MAXIM);
-                if (maxResidual != null) {
-                    indicadorTaulaRepository.delete(maxResidual);
+            }
+            // Eliminar qualsevol fila residual (p. ex. MAXIM anterior o files extra d'un VARIS_INDICADORS previ)
+            if (entity.getIndicadorsInfo() != null && !entity.getIndicadorsInfo().isEmpty()) {
+                List<IndicadorTaulaEntity> residuals = entity.getIndicadorsInfo().stream()
+                        .filter(existing -> novaLlista.stream().noneMatch(kept -> kept == existing
+                                || (kept.getId() != null && kept.getId().equals(existing.getId()))))
+                        .collect(Collectors.toList());
+                if (!residuals.isEmpty()) {
+                    indicadorTaulaRepository.deleteAll(residuals);
                 }
             }
-            entity.setIndicadorsInfo(novaLlista);
+            replaceIndicadorsInfo(entity, novaLlista);
+        }
+    }
+
+    /**
+     * Mutació in-place de la col·lecció {@code indicadorsInfo} per compatibilitat amb {@code orphanRemoval = true}
+     * de JPA/Hibernate (evita reemplaçar la referència del PersistentBag).
+     */
+    private void replaceIndicadorsInfo(EstadisticaGraficWidgetEntity entity, List<IndicadorTaulaEntity> novaLlista) {
+        List<IndicadorTaulaEntity> current = entity.getIndicadorsInfo();
+        if (current == null) {
+            entity.setIndicadorsInfo(new ArrayList<>(novaLlista));
+            return;
+        }
+        try {
+            current.clear();
+            current.addAll(novaLlista);
+        } catch (UnsupportedOperationException e) {
+            entity.setIndicadorsInfo(new ArrayList<>(novaLlista));
         }
     }
 

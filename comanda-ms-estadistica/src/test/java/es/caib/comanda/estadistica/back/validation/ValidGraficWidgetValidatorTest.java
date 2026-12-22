@@ -2,6 +2,7 @@ package es.caib.comanda.estadistica.back.validation;
 
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTaula;
 import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaGraficWidget;
@@ -256,6 +257,81 @@ public class ValidGraficWidgetValidatorTest {
 
         widget.setIndicadorsInfo(Arrays.asList(ind1));
 
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidFirstSeenLastSeenEnGrafic() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusGrafic(TipusGraficEnum.LINE_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        widget.setAgregacio(TableColumnsEnum.FIRST_SEEN);
+
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setAgregacio(TableColumnsEnum.LAST_SEEN);
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidDifferenceEnPieIGauge() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        widget.setAgregacio(TableColumnsEnum.DIFFERENCE);
+
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setTipusGrafic(TipusGraficEnum.BAR_CHART);
+        assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidDosIndicadorsAmbdosPercentage() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        widget.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        widget.setIndicadorMax(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(2L));
+        widget.setAgregacioMax(TableColumnsEnum.PERCENTAGE);
+
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidUnitatAgregacioSuperiorATempsAgrupacio() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusGrafic(TipusGraficEnum.BAR_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        widget.setTempsAgrupacio(PeriodeUnitat.DIA);
+        widget.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        widget.setAgregacio(TableColumnsEnum.MAX);
+        widget.setUnitatAgregacio(PeriodeUnitat.MES);
+
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidTipusGraficNoSuportat() {
+        EstadisticaGraficWidget widget = new EstadisticaGraficWidget();
+        widget.setTipusGrafic(TipusGraficEnum.SCATTER_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicador(es.caib.comanda.ms.logic.intf.model.ResourceReference.toResourceReference(1L));
+        widget.setAgregacio(TableColumnsEnum.SUM);
+
+        assertFalse(validator.isValid(widget, context));
+
+        widget.setTipusGrafic(TipusGraficEnum.HEATMAP_CHART);
         assertFalse(validator.isValid(widget, context));
     }
 }

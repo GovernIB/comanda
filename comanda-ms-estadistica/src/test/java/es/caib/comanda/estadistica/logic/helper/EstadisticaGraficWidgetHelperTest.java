@@ -427,4 +427,27 @@ class EstadisticaGraficWidgetHelperTest {
         assertThat(resource.getIndicadorMax().getId()).isEqualTo(20L);
         assertThat(resource.getTitolIndicadorMax()).isEqualTo("Màxim");
     }
+
+    @Test
+    @DisplayName("upsertColumnes: en canviar de VARIS_INDICADORS a UN_INDICADOR elimina totes les files residuals")
+    void upsertColumnes_canviDeVarisAUnIndicador_eliminaTotesLesFilesResiduals() {
+        IndicadorTaulaEntity fila1 = new IndicadorTaulaEntity();
+        fila1.setId(1L);
+        IndicadorTaulaEntity fila2 = new IndicadorTaulaEntity();
+        fila2.setId(2L);
+        IndicadorTaulaEntity fila3 = new IndicadorTaulaEntity();
+        fila3.setId(3L);
+        List<IndicadorTaulaEntity> managedList = new ArrayList<>(List.of(fila1, fila2, fila3));
+        entity.setIndicadorsInfo(managedList);
+        entity.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+
+        resource.setTitolIndicador("Principal");
+        resource.setAgregacio(TableColumnsEnum.SUM);
+
+        estadisticaGraficWidgetHelper.upsertColumnes(entity, resource);
+
+        verify(indicadorTaulaRepository).deleteAll(List.of(fila2, fila3));
+        assertThat(entity.getIndicadorsInfo()).isSameAs(managedList);
+        assertThat(entity.getIndicadorsInfo()).containsExactly(fila1);
+    }
 }

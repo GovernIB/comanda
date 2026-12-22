@@ -261,6 +261,7 @@ class EstadisticaGraficWidgetServiceImplTest {
         // Assert
         assertThat(changes).containsEntry(WidgetBaseResource.Fields.dimensionsValor, null);
         assertThat(changes).containsEntry(EstadisticaGraficWidget.Fields.indicador, null);
+        assertThat(changes).containsEntry(EstadisticaGraficWidget.Fields.indicadorMax, null);
         assertThat(changes).containsEntry(EstadisticaGraficWidget.Fields.descomposicioDimensio, null);
 
         @SuppressWarnings("unchecked")

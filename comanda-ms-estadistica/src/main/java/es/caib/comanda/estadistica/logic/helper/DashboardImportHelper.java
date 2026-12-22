@@ -4,7 +4,11 @@ import es.caib.comanda.client.model.App;
 import es.caib.comanda.client.model.Entorn;
 import es.caib.comanda.client.model.EntornApp;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.OverwriteEnum;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTipus;
+import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.logic.intf.model.dashboard.DashboardFiltreTipus;
 import es.caib.comanda.estadistica.logic.intf.model.export.*;
 import es.caib.comanda.estadistica.logic.intf.model.widget.WidgetTipus;
@@ -18,6 +22,7 @@ import es.caib.comanda.estadistica.persist.entity.dashboard.DashboardTitolEntity
 import es.caib.comanda.estadistica.persist.entity.estadistiques.DimensioEntity;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.DimensioValorEntity;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.IndicadorEntity;
+import es.caib.comanda.estadistica.persist.entity.estadistiques.IndicadorTaulaEntity;
 import es.caib.comanda.estadistica.persist.entity.paleta.*;
 import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaGraficWidgetEntity;
 import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaSimpleWidgetEntity;
@@ -88,24 +93,132 @@ public class DashboardImportHelper {
         }
         for (int i = 0; i < dashboards.size(); i++) {
             DashboardExport dashboard = dashboards.get(i);
+            List<String> errors = new ArrayList<>();
             if (validator != null) {
                 Set<ConstraintViolation<DashboardExport>> violations = validator.validate(dashboard);
-                if (!violations.isEmpty()) {
-                    String errorDetails = violations.stream()
-                            .map(v -> v.getPropertyPath() + ": " + v.getMessage())
-                            .sorted()
-                            .collect(Collectors.joining(", "));
-                    String prefix = dashboards.size() > 1
-                            ? I18nUtil.getInstance().getI18nMessage(
-                                    "es.caib.comanda.estadistica.logic.helper.DashboardImportHelper.error.prefix",
-                                    (i + 1),
-                                    dashboard.getTitol() != null ? " (" + dashboard.getTitol() + ")" : "") + ": "
-                            : "";
-                    throw new IllegalArgumentException(prefix + I18nUtil.getInstance().getI18nMessage(
-                            "es.caib.comanda.estadistica.logic.helper.DashboardImportHelper.error.dadesInvalides",
-                            errorDetails));
+                violations.stream()
+                        .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                        .sorted()
+                        .forEach(errors::add);
+            }
+            validateDashboardWidgetAgregacions(dashboard, errors);
+            if (!errors.isEmpty()) {
+                String errorDetails = String.join(", ", errors);
+                String prefix = dashboards.size() > 1
+                        ? I18nUtil.getInstance().getI18nMessage(
+                                "es.caib.comanda.estadistica.logic.helper.DashboardImportHelper.error.prefix",
+                                (i + 1),
+                                dashboard.getTitol() != null ? " (" + dashboard.getTitol() + ")" : "") + ": "
+                        : "";
+                throw new IllegalArgumentException(prefix + I18nUtil.getInstance().getI18nMessage(
+                        "es.caib.comanda.estadistica.logic.helper.DashboardImportHelper.error.dadesInvalides",
+                        errorDetails));
+            }
+        }
+    }
+
+    private void validateDashboardWidgetAgregacions(DashboardExport dashboard, List<String> errors) {
+        if (dashboard == null || dashboard.getItems() == null) {
+            return;
+        }
+        for (int idx = 0; idx < dashboard.getItems().size(); idx++) {
+            DashboardItemExport item = dashboard.getItems().get(idx);
+            if (item == null || item.getWidget() == null) continue;
+            String basePath = "items[" + idx + "].widget";
+            EstadisticaWidgetExport w = item.getWidget();
+            if (w instanceof EstadisticaSimpleWidgetExport) {
+                IndicadorTaulaExport info = ((EstadisticaSimpleWidgetExport) w).getIndicadorInfo();
+                if (info != null) {
+                    if (TableColumnsEnum.PERCENTAGE.equals(info.getAgregacio())) {
+                        errors.add(basePath + ".indicadorInfo.agregacio: PERCENTAGE no permès en widgets simples");
+                    }
+                    if (TableColumnsEnum.AVERAGE.equals(info.getAgregacio()) && info.getUnitatAgregacio() == null) {
+                        errors.add(basePath + ".indicadorInfo.unitatAgregacio: obligatori per a AVERAGE");
+                    }
+                }
+            } else if (w instanceof EstadisticaGraficWidgetExport) {
+                EstadisticaGraficWidgetExport gw = (EstadisticaGraficWidgetExport) w;
+                if (TipusGraficEnum.SCATTER_CHART.equals(gw.getTipusGrafic()) || TipusGraficEnum.HEATMAP_CHART.equals(gw.getTipusGrafic())) {
+                    errors.add(basePath + ".tipusGrafic: tipus de gràfic no suportat (" + gw.getTipusGrafic() + ")");
+                }
+                boolean aplicaTemps = !TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO.equals(gw.getTipusDades())
+                        || !Boolean.TRUE.equals(gw.getAgruparPerDimensioDescomposicio());
+                List<IndicadorTaulaExport> infos = new ArrayList<>();
+                if (gw.getIndicadorInfo() != null) infos.add(gw.getIndicadorInfo());
+                if (gw.getIndicadorsInfo() != null) infos.addAll(gw.getIndicadorsInfo());
+                for (int j = 0; j < infos.size(); j++) {
+                    IndicadorTaulaExport info = infos.get(j);
+                    if (info == null) continue;
+                    String indPath = basePath + ".indicadorsInfo[" + j + "]";
+                    TableColumnsEnum agr = info.getAgregacio();
+                    if (TableColumnsEnum.FIRST_SEEN.equals(agr) || TableColumnsEnum.LAST_SEEN.equals(agr)) {
+                        errors.add(indPath + ".agregacio: " + agr + " no permès en gràfics");
+                    }
+                    if (TableColumnsEnum.DIFFERENCE.equals(agr)
+                            && (TipusGraficEnum.PIE_CHART.equals(gw.getTipusGrafic()) || TipusGraficEnum.GAUGE_CHART.equals(gw.getTipusGrafic()))) {
+                        errors.add(indPath + ".agregacio: DIFFERENCE no permès en " + gw.getTipusGrafic());
+                    }
+                    if (TableColumnsEnum.PERCENTAGE.equals(agr) && TipusGraficDataEnum.DOS_INDICADORS.equals(gw.getTipusDades())) {
+                        errors.add(indPath + ".agregacio: PERCENTAGE no permès en DOS_INDICADORS");
+                    }
+                    if (TableColumnsEnum.AVERAGE.equals(agr) && info.getUnitatAgregacio() == null) {
+                        errors.add(indPath + ".unitatAgregacio: obligatori per a AVERAGE");
+                    }
+                    if (aplicaTemps && agr != null && agr.isUnitatAgregacioPermesa()
+                            && info.getUnitatAgregacio() != null && gw.getTempsAgrupacio() != null
+                            && getPeriodLevel(info.getUnitatAgregacio()) > getPeriodLevel(gw.getTempsAgrupacio())) {
+                        errors.add(indPath + ".unitatAgregacio: no pot ser superior a tempsAgrupacio");
+                    }
+                }
+                if (TipusGraficDataEnum.VARIS_INDICADORS.equals(gw.getTipusDades()) && gw.getIndicadorsInfo() != null) {
+                    boolean hasPercentage = gw.getIndicadorsInfo().stream()
+                            .filter(Objects::nonNull)
+                            .anyMatch(i -> TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio()));
+                    boolean hasNonPercentage = gw.getIndicadorsInfo().stream()
+                            .filter(Objects::nonNull)
+                            .anyMatch(i -> i.getAgregacio() != null && !TableColumnsEnum.PERCENTAGE.equals(i.getAgregacio()));
+                    if (hasPercentage && hasNonPercentage) {
+                        errors.add(basePath + ".indicadorsInfo: no es poden combinar columnes PERCENTAGE amb altres agregacions");
+                    }
+                }
+            } else if (w instanceof EstadisticaTaulaWidgetExport) {
+                EstadisticaTaulaWidgetExport tw = (EstadisticaTaulaWidgetExport) w;
+                if (tw.getColumnes() != null) {
+                    for (int j = 0; j < tw.getColumnes().size(); j++) {
+                        IndicadorTaulaExport col = tw.getColumnes().get(j);
+                        if (col != null && TableColumnsEnum.AVERAGE.equals(col.getAgregacio()) && col.getUnitatAgregacio() == null) {
+                            errors.add(basePath + ".columnes[" + j + "].unitatAgregacio: obligatori per a AVERAGE");
+                        }
+                    }
+                }
+                if (tw.getColumnaOrdenacio() != null) {
+                    int maxIndex = tw.getColumnes() != null ? tw.getColumnes().size() - 1 : -1;
+                    if (tw.getColumnaOrdenacio() < 0 || tw.getColumnaOrdenacio() > maxIndex) {
+                        errors.add(basePath + ".columnaOrdenacio: fora de rang");
+                    }
+                }
+                if (tw.getLimitResultats() != null && tw.getLimitResultats() <= 0) {
+                    errors.add(basePath + ".limitResultats: ha de ser major que zero");
                 }
             }
+        }
+    }
+
+    private static int getPeriodLevel(PeriodeUnitat unitat) {
+        switch (unitat) {
+            case DIA: return 1;
+            case SETMANA: return 2;
+            case MES: return 3;
+            case TRIMESTRE: return 4;
+            case ANY: return 5;
+            default: return 0;
+        }
+    }
+
+    private static void sanitizeUnitatAgregacio(IndicadorTaulaEntity info) {
+        if (info == null) return;
+        if (info.getAgregacio() == null || !info.getAgregacio().isUnitatAgregacioPermesa()) {
+            info.setUnitatAgregacio(null);
         }
     }
 
@@ -383,14 +496,17 @@ public class DashboardImportHelper {
         }
 
         if (widgetEntity instanceof EstadisticaSimpleWidgetEntity) {
-            if (((EstadisticaSimpleWidgetEntity) widgetEntity).getIndicadorInfo() != null) {
-                ((EstadisticaSimpleWidgetEntity) widgetEntity).getIndicadorInfo().setWidget(widgetEntity);
+            IndicadorTaulaEntity info = ((EstadisticaSimpleWidgetEntity) widgetEntity).getIndicadorInfo();
+            if (info != null) {
+                info.setWidget(widgetEntity);
+                sanitizeUnitatAgregacio(info);
             }
         }
         if (widgetEntity instanceof EstadisticaGraficWidgetEntity) {
             if (((EstadisticaGraficWidgetEntity) widgetEntity).getIndicadorsInfo() != null) {
                 ((EstadisticaGraficWidgetEntity) widgetEntity).getIndicadorsInfo().forEach(c -> {
                     c.setWidget(widgetEntity);
+                    sanitizeUnitatAgregacio(c);
                 });
             }
         }
@@ -398,6 +514,7 @@ public class DashboardImportHelper {
             if (((EstadisticaTaulaWidgetEntity) widgetEntity).getColumnes() != null) {
                 ((EstadisticaTaulaWidgetEntity) widgetEntity).getColumnes().forEach(c -> {
                     c.setWidget(widgetEntity);
+                    sanitizeUnitatAgregacio(c);
                 });
             }
         }

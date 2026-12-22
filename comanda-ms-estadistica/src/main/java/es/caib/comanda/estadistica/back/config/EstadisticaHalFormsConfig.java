@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Profile;
 
 /**
  * Configuració de HAL-FORMS.
- * 
+ *
  * @author Límit Tecnologies
  */
 @Configuration
