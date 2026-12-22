@@ -555,6 +555,7 @@ describe('Salut', () => {
 
     it('Salut_quanFallaLaCarregaInicial_mostraLaVistaBuidaiPermetRefrescar', async () => {
         // Verifica que una errada en la càrrega inicial deixa la pantalla estable i permet reintentar el refresh.
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         mocks.findEntornAppMock.mockRejectedValueOnce(new Error('boom'));
 
         render(<Salut />);
@@ -583,6 +584,12 @@ describe('Salut', () => {
         await waitFor(() => {
             expect(mocks.findEntornAppMock).toHaveBeenCalledTimes(2);
         });
+
+        expect(warnSpy).toHaveBeenCalledWith(
+            'Error al carregar les dades de salut:',
+            expect.any(Error)
+        );
+        warnSpy.mockRestore();
     });
 
     it('Salut_quanFallaUnRefrescEnSegonPla_mantéLesDadesJaCarregadesSenseDeixarLaPantallaEnBlanc', async () => {
@@ -594,6 +601,7 @@ describe('Salut', () => {
             expect(screen.getByText('SalutLlistat 1')).toBeInTheDocument();
         });
 
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         mocks.findEntornAppMock.mockRejectedValueOnce(new Error('boom'));
 
         act(() => {
@@ -605,6 +613,11 @@ describe('Salut', () => {
         });
 
         expect(screen.getByText('SalutLlistat 1')).toBeInTheDocument();
+        expect(warnSpy).toHaveBeenCalledWith(
+            'Error al carregar les dades de salut:',
+            expect.any(Error)
+        );
+        warnSpy.mockRestore();
     });
 
     it('Salut_quanFiltreAppNoEsArray_emetWarningICarregaSenseTrencarLaPagina', async () => {

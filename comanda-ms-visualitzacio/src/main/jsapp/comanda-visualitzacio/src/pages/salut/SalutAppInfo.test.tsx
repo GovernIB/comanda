@@ -739,6 +739,7 @@ describe('SalutAppInfo', () => {
     });
 
     it("SalutAppInfo_quanExportarCSVFalla_mostraMissatgeDError", async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mocks.artifactReportMock.mockRejectedValueOnce(new Error('Error del servidor'));
         render(<SalutAppInfo ready appInfoData={createAppInfoData() as any} />);
 
@@ -753,6 +754,12 @@ describe('SalutAppInfo', () => {
                 'error'
             );
         });
+
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            '[SalutAppInfo] Error exportant CSV:',
+            expect.any(Error)
+        );
+        consoleErrorSpy.mockRestore();
     });
 
     it("SalutAppInfo_quanNoHiHaEntornAppId_handleExportCSVNoFaLaCridaApi", () => {
