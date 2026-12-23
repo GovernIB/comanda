@@ -138,7 +138,32 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
             IndicadorAgregacio indicadorAgregacio,
             SeguretatFiltreSql seguretat) {
 
-        TableColumnsEnum agregacio = indicadorAgregacio.getAgregacio();
+        Object singleResult = executeValorSimpleAgregatQuery(
+            entornAppId, dataInici, dataFi, dimensionsFiltre, indicadorAgregacio, seguretat);
+        return formatCellValue(singleResult, indicadorAgregacio.getAgregacio());
+    }
+
+    @Override
+    public String getValorSimpleAgregatNullable(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            SeguretatFiltreSql seguretat) {
+
+        Object singleResult = executeValorSimpleAgregatQuery(
+            entornAppId, dataInici, dataFi, dimensionsFiltre, indicadorAgregacio, seguretat);
+        return cellFormat(singleResult);
+    }
+
+    private Object executeValorSimpleAgregatQuery(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            SeguretatFiltreSql seguretat) {
 
         String sql = dialectFactory.getDialect().getSimpleQuery(dimensionsFiltre, indicadorAgregacio, seguretat);
 
@@ -147,7 +172,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         query.setParameter("dataInici", dataInici);
         query.setParameter("dataFi", dataFi);
 
-        return formatCellValue(query.getSingleResult(), agregacio);
+        return query.getSingleResult();
     }
 
     @Override

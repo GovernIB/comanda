@@ -698,8 +698,10 @@ class ConsultaEstadisticaHelperTest {
             .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2023, 1, 1), LocalDate.of(2023, 1, 31)))
             .build();
 
-        when(fetRepository.getValorsGraficVarisIndicadors(any(), any(), any(), any(), any(), any(), any()))
-            .thenReturn(Collections.singletonList(Map.of("agrupacio", "Total", "col1", "40", "col2", "200")));
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_VALOR".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn("40");
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_MAXIM".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn("200");
 
         // Act
         InformeWidgetItem result = (InformeWidgetItem) ReflectionTestUtils.invokeMethod(
@@ -712,6 +714,240 @@ class ConsultaEstadisticaHelperTest {
         assertThat(graficItem.getDades().get(0)).containsEntry("value", 40.0);
         assertThat(graficItem.getDades().get(0)).containsEntry("max", 200.0);
         assertThat(graficItem.getTipusValors()).isEqualTo(GraficValueTypeEnum.PERCENTAGE);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: GAUGE_CHART amb DOS_INDICADORS i rang sense fets (SUM+SUM) retorna dades buides")
+    void getDadesWidgetGrafic_quanGaugeChartDosIndicadorsSenseFets_llavorsRetornaBuit() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity indicadorValor = new IndicadorEntity();
+        indicadorValor.setId(1L);
+        indicadorValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity filaValor = new IndicadorTaulaEntity();
+        filaValor.setRol(IndicadorRolEnum.VALOR);
+        filaValor.setIndicador(indicadorValor);
+        filaValor.setTitol("Valor");
+        filaValor.setAgregacio(TableColumnsEnum.SUM);
+
+        IndicadorEntity indicadorMaxim = new IndicadorEntity();
+        indicadorMaxim.setId(2L);
+        indicadorMaxim.setCodi("IND_MAXIM");
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indicadorMaxim);
+        filaMaxim.setTitol("Màxim");
+        filaMaxim.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicadorsInfo(List.of(filaValor, filaMaxim));
+        widget.setTipusValors(GraficValueTypeEnum.PERCENTAGE);
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), any(), any()))
+            .thenReturn(null);
+
+        InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+
+        assertThat(result.getDades()).isEmpty();
+        verify(fetRepository, never()).getValorSimpleAgregat(any(), any(), any(), any(), any(), any());
+        verify(fetRepository, never()).getValorsGraficVarisIndicadors(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: GAUGE_CHART amb DOS_INDICADORS i fet real amb valor 0 retorna [{value: 0.0, max: 0.0}]")
+    void getDadesWidgetGrafic_quanGaugeChartDosIndicadorsAmbFetZero_llavorsRetornaZero() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity indicadorValor = new IndicadorEntity();
+        indicadorValor.setId(1L);
+        indicadorValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity filaValor = new IndicadorTaulaEntity();
+        filaValor.setRol(IndicadorRolEnum.VALOR);
+        filaValor.setIndicador(indicadorValor);
+        filaValor.setTitol("Valor");
+        filaValor.setAgregacio(TableColumnsEnum.SUM);
+
+        IndicadorEntity indicadorMaxim = new IndicadorEntity();
+        indicadorMaxim.setId(2L);
+        indicadorMaxim.setCodi("IND_MAXIM");
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indicadorMaxim);
+        filaMaxim.setTitol("Màxim");
+        filaMaxim.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicadorsInfo(List.of(filaValor, filaMaxim));
+        widget.setTipusValors(GraficValueTypeEnum.PERCENTAGE);
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 8)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), any(), any()))
+            .thenReturn("0");
+
+        InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+
+        assertThat(result.getDades()).hasSize(1);
+        assertThat(result.getDades().get(0)).containsEntry("value", 0.0);
+        assertThat(result.getDades().get(0)).containsEntry("max", 0.0);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: GAUGE_CHART amb DOS_INDICADORS i valor 0 real però màxim sense fets retorna {value: 0.0, max: null}")
+    void getDadesWidgetGrafic_quanGaugeChartDosIndicadorsValorZeroIMaximSenseFets_llavorsRetornaMaxNull() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity indicadorValor = new IndicadorEntity();
+        indicadorValor.setId(1L);
+        indicadorValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity filaValor = new IndicadorTaulaEntity();
+        filaValor.setRol(IndicadorRolEnum.VALOR);
+        filaValor.setIndicador(indicadorValor);
+        filaValor.setTitol("Valor");
+        filaValor.setAgregacio(TableColumnsEnum.SUM);
+
+        IndicadorEntity indicadorMaxim = new IndicadorEntity();
+        indicadorMaxim.setId(2L);
+        indicadorMaxim.setCodi("IND_MAXIM");
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indicadorMaxim);
+        filaMaxim.setTitol("Màxim");
+        filaMaxim.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicadorsInfo(List.of(filaValor, filaMaxim));
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 8)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_VALOR".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn("0");
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_MAXIM".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn(null);
+
+        InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+
+        assertThat(result.getDades()).hasSize(1);
+        assertThat(result.getDades().get(0)).containsEntry("value", 0.0);
+        assertThat(result.getDades().get(0).get("max")).isNull();
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: GAUGE_CHART amb DOS_INDICADORS i valor sense fets però màxim amb dades retorna buit")
+    void getDadesWidgetGrafic_quanGaugeChartDosIndicadorsValorSenseFetsIMaximAmbDades_llavorsRetornaBuit() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity indicadorValor = new IndicadorEntity();
+        indicadorValor.setId(1L);
+        indicadorValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity filaValor = new IndicadorTaulaEntity();
+        filaValor.setRol(IndicadorRolEnum.VALOR);
+        filaValor.setIndicador(indicadorValor);
+        filaValor.setTitol("Valor");
+        filaValor.setAgregacio(TableColumnsEnum.SUM);
+
+        IndicadorEntity indicadorMaxim = new IndicadorEntity();
+        indicadorMaxim.setId(2L);
+        indicadorMaxim.setCodi("IND_MAXIM");
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indicadorMaxim);
+        filaMaxim.setTitol("Màxim");
+        filaMaxim.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicadorsInfo(List.of(filaValor, filaMaxim));
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 8)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_VALOR".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn(null);
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND_MAXIM".equals(ia.getIndicadorCodi())), any()))
+            .thenReturn("100");
+
+        InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+
+        assertThat(result.getDades()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: GAUGE_CHART amb UN_INDICADOR i rang sense fets retorna dades buides")
+    void getDadesWidgetGrafic_quanGaugeChartUnIndicadorSenseFets_llavorsRetornaBuit() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity indicadorValor = new IndicadorEntity();
+        indicadorValor.setId(1L);
+        indicadorValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity filaValor = new IndicadorTaulaEntity();
+        filaValor.setIndicador(indicadorValor);
+        filaValor.setTitol("Valor");
+        filaValor.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.UN_INDICADOR);
+        widget.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widget.setTempsAgrupacio(PeriodeUnitat.MES);
+        widget.setIndicadorsInfo(List.of(filaValor));
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), any(), any()))
+            .thenReturn(null);
+
+        InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+
+        assertThat(result.getDades()).isEmpty();
+        verify(fetRepository, never()).getValorSimpleAgregat(any(), any(), any(), any(), any(), any());
+        verify(fetRepository, never()).getValorsGraficUnIndicador(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

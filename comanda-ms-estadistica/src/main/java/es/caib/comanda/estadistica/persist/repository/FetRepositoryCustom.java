@@ -108,6 +108,19 @@ public interface FetRepositoryCustom {
             IndicadorAgregacio indicadorAgregacio,
             SeguretatFiltreSql seguretat);
 
+    /**
+     * Variant de {@link #getValorSimpleAgregat} que retorna {@code null} quan la consulta SQL retorna {@code NULL}
+     * (sense coaccionar {@code NULL} a {@code "0"} per a agregacions com {@code SUM}).
+     * Permet distingir un període sense fets ({@code null}) d'un fet real amb valor {@code 0} ({@code "0"}).
+     */
+    String getValorSimpleAgregatNullable(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            SeguretatFiltreSql seguretat);
+
     List<Map<String, String>> getValorsGraficUnIndicador(
             Long entornAppId,
             LocalDate dataInici,

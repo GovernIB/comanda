@@ -80,6 +80,28 @@ class FetRepositoryCustomImplTest {
         assertEquals("0", valorSimple(TableColumnsEnum.SUM, null));
     }
 
+    private String valorSimpleNullable(TableColumnsEnum agregacio, Object resultat) {
+        when(query.getSingleResult()).thenReturn(resultat);
+        IndicadorAgregacio ia = IndicadorAgregacio.builder().indicadorCodi("IND").agregacio(agregacio).build();
+        return repository.getValorSimpleAgregatNullable(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ia, null);
+    }
+
+    @Test
+    void getValorSimpleAgregatNullable_sumSenseDades_retornaNull() {
+        assertNull(valorSimpleNullable(TableColumnsEnum.SUM, null));
+    }
+
+    @Test
+    void getValorSimpleAgregatNullable_sumAmbFetZero_retornaZero() {
+        assertEquals("0", valorSimpleNullable(TableColumnsEnum.SUM, java.math.BigDecimal.ZERO));
+        assertEquals("0", valorSimpleNullable(TableColumnsEnum.SUM, 0.0));
+    }
+
+    @Test
+    void getValorSimpleAgregatNullable_sumAmbValor_retornaValorFormatejat() {
+        assertEquals("42", valorSimpleNullable(TableColumnsEnum.SUM, 42));
+    }
+
     private IndicadorAgregacio finalAgregacio() {
         return IndicadorAgregacio.builder().indicadorCodi("IND").agregacio(TableColumnsEnum.FINAL).build();
     }

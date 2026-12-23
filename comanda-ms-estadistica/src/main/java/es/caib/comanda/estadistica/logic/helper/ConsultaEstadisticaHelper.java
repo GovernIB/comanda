@@ -332,14 +332,23 @@ public class ConsultaEstadisticaHelper {
             if (UN_INDICADOR.equals(widget.getTipusDades())) {
                 labels.add(Map.of("id", "agrupacio", "label", getLabelAgrupacioTemporal(tempsAgrupacio)));
                 labels.add(Map.of("id", indicadorAgregacio.getIndicadorCodi(), "label", StringUtils.defaultString(indicadorInfo.getTitol())));
-                files = fetRepository.getValorsGraficUnIndicador(
-                    dadesComunsConsulta.getEntornAppId(),
-                    dadesComunsConsulta.getPeriodeDates().getStart(),
-                    dadesComunsConsulta.getPeriodeDates().getEnd(),
-                    dimensionsFiltre,
-                    indicadorAgregacio,
-                    tempsAgrupacio,
-                    seguretat);
+                if (TipusGraficEnum.GAUGE_CHART.equals(widget.getTipusGrafic())) {
+                    files = resolveGaugeChartUnIndicador(
+                        dadesComunsConsulta.getEntornAppId(),
+                        dadesComunsConsulta.getPeriodeDates(),
+                        dimensionsFiltre,
+                        indicadorAgregacio,
+                        seguretat);
+                } else {
+                    files = fetRepository.getValorsGraficUnIndicador(
+                        dadesComunsConsulta.getEntornAppId(),
+                        dadesComunsConsulta.getPeriodeDates().getStart(),
+                        dadesComunsConsulta.getPeriodeDates().getEnd(),
+                        dimensionsFiltre,
+                        indicadorAgregacio,
+                        tempsAgrupacio,
+                        seguretat);
+                }
                 // files: [{'agrupacio': '', 'indicadorAgregacio.getIndicadorCodi()': ''}]
 
             } else if (UN_INDICADOR_AMB_DESCOMPOSICIO.equals(widget.getTipusDades())) {
@@ -403,14 +412,27 @@ public class ConsultaEstadisticaHelper {
                 labels.add(Map.of("id", "col1", "label", StringUtils.defaultString(indicadorInfo.getTitol())));
                 labels.add(Map.of("id", "col2", "label", indicadorMaxInfo != null ? StringUtils.defaultString(indicadorMaxInfo.getTitol()) : ""));
 
-                files = fetRepository.getValorsGraficVarisIndicadors(
-                    dadesComunsConsulta.getEntornAppId(),
-                    dadesComunsConsulta.getPeriodeDates().getStart(),
-                    dadesComunsConsulta.getPeriodeDates().getEnd(),
-                    dimensionsFiltre,
-                    List.of(indicadorAgregacio, indicadorMaxAgregacio),
-                    tempsAgrupacio,
-                    seguretat);
+                if (TipusGraficEnum.GAUGE_CHART.equals(widget.getTipusGrafic())) {
+                    // Per a GAUGE_CHART amb DOS_INDICADORS, el indicador mostra un únic parell valor/màxim
+                    // agregat sobre tot el període: usar getValorSimpleAgregatNullable evita el calendari sintètic
+                    // i la coacció de NULL a "0", retornant [] en un rang sense fets i preservant {0.0, 0.0} si hi ha fets reals a 0.
+                    files = resolveGaugeChartDosIndicadors(
+                        dadesComunsConsulta.getEntornAppId(),
+                        dadesComunsConsulta.getPeriodeDates(),
+                        dimensionsFiltre,
+                        indicadorAgregacio,
+                        indicadorMaxAgregacio,
+                        seguretat);
+                } else {
+                    files = fetRepository.getValorsGraficVarisIndicadors(
+                        dadesComunsConsulta.getEntornAppId(),
+                        dadesComunsConsulta.getPeriodeDates().getStart(),
+                        dadesComunsConsulta.getPeriodeDates().getEnd(),
+                        dimensionsFiltre,
+                        List.of(indicadorAgregacio, indicadorMaxAgregacio),
+                        tempsAgrupacio,
+                        seguretat);
+                }
                 // files: [{'agrupacio': '', 'col1': '<valor>', 'col2': '<màxim>'}]
             }
         } else if (VARIS_INDICADORS.equals(widget.getTipusDades())) {
@@ -485,6 +507,57 @@ public class ConsultaEstadisticaHelper {
             .height(dashboardItem.getHeight())
             .destacat(Boolean.TRUE.equals(dashboardItem.getDestacat()))
             .build();
+    }
+
+    private List<Map<String, String>> resolveGaugeChartUnIndicador(Long entornAppId,
+                                                                     PeriodeDates periodeDates,
+                                                                     Map<String, List<String>> dimensionsFiltre,
+                                                                     IndicadorAgregacio indicadorAgregacio,
+                                                                     SeguretatFiltreSql seguretat) {
+        if (periodeDates == null || periodeDates.start == null || periodeDates.end == null) {
+            return new ArrayList<>();
+        }
+        String valor = fetRepository.getValorSimpleAgregatNullable(
+            entornAppId,
+            periodeDates.start,
+            periodeDates.end,
+            dimensionsFiltre,
+            indicadorAgregacio,
+            seguretat);
+        Map<String, String> fila = new LinkedHashMap<>();
+        fila.put("agrupacio", "Total");
+        fila.put(indicadorAgregacio.getIndicadorCodi(), valor);
+        return Collections.singletonList(fila);
+    }
+
+    private List<Map<String, String>> resolveGaugeChartDosIndicadors(Long entornAppId,
+                                                                     PeriodeDates periodeDates,
+                                                                     Map<String, List<String>> dimensionsFiltre,
+                                                                     IndicadorAgregacio indicadorValor,
+                                                                     IndicadorAgregacio indicadorMaxim,
+                                                                     SeguretatFiltreSql seguretat) {
+        if (periodeDates == null || periodeDates.start == null || periodeDates.end == null) {
+            return new ArrayList<>();
+        }
+        String valor = fetRepository.getValorSimpleAgregatNullable(
+            entornAppId,
+            periodeDates.start,
+            periodeDates.end,
+            dimensionsFiltre,
+            indicadorValor,
+            seguretat);
+        String maxim = fetRepository.getValorSimpleAgregatNullable(
+            entornAppId,
+            periodeDates.start,
+            periodeDates.end,
+            dimensionsFiltre,
+            indicadorMaxim,
+            seguretat);
+        Map<String, String> fila = new LinkedHashMap<>();
+        fila.put("agrupacio", "Total");
+        fila.put("col1", valor);
+        fila.put("col2", maxim);
+        return Collections.singletonList(fila);
     }
 
     private List<Map<String, String>> resolvePieChartVarisIndicadors(Long entornAppId,

@@ -676,14 +676,45 @@ public abstract class AbstractEstadisticaPipelineValuesTest {
                 gauge.getIndicadorsInfo().add(maxim);
             }
             InformeWidgetGraficItem item = executeGrafic(gauge, null);
-            // Only days 2024-01-08 (value=0, max=0) and 2024-01-10 (value=114, max=12) have non-null VALOR;
-            // empty days 09, 11, 12 (where MAX=null, SUM=0) must be dropped!
-            assertThat(item.getDades()).hasSize(2);
-            assertThat(asDouble(item.getDades().get(0).get("value"))).isCloseTo(0.0, within(0.01));
-            assertThat(asDouble(item.getDades().get(0).get("max"))).isCloseTo(0.0, within(0.01));
-            assertThat(asDouble(item.getDades().get(1).get("value"))).isCloseTo(114.0, within(0.01));
-            assertThat(asDouble(item.getDades().get(1).get("max"))).isCloseTo(12.0, within(0.01));
+            // Whole-period aggregation over 2024-01-08..2024-01-12: MAX(visites)=114, SUM(rebutjats)=12
+            assertThat(item.getDades()).hasSize(1);
+            assertThat(asDouble(item.getDades().get(0).get("value"))).isCloseTo(114.0, within(0.01));
+            assertThat(asDouble(item.getDades().get(0).get("max"))).isCloseTo(12.0, within(0.01));
         }
+
+        // Empty range (2010-01-01..2010-01-10): SUM+SUM must return [] instead of [{value: 0.0, max: 0.0}]
+        EstadisticaGraficWidgetEntity emptyDos = graficWidget("G2-EMPTY", TipusGraficEnum.GAUGE_CHART,
+                TipusGraficDataEnum.DOS_INDICADORS, PeriodeUnitat.MES,
+                LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10));
+        emptyDos.getIndicadorsInfo().add(indTaula(emptyDos, indVisites, TableColumnsEnum.SUM, null, "Valor", IndicadorRolEnum.VALOR));
+        emptyDos.getIndicadorsInfo().add(indTaula(emptyDos, indRebutjats, TableColumnsEnum.SUM, null, "Maxim", IndicadorRolEnum.MAXIM));
+        assertThat(executeGrafic(emptyDos, null).getDades()).isEmpty();
+
+        // Empty range with mixed aggregations (MAX+SUM) must also return []
+        EstadisticaGraficWidgetEntity emptyDosMixed = graficWidget("G2-EMPTY-MIXED", TipusGraficEnum.GAUGE_CHART,
+                TipusGraficDataEnum.DOS_INDICADORS, PeriodeUnitat.MES,
+                LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10));
+        emptyDosMixed.getIndicadorsInfo().add(indTaula(emptyDosMixed, indVisites, TableColumnsEnum.MAX, null, "Valor", IndicadorRolEnum.VALOR));
+        emptyDosMixed.getIndicadorsInfo().add(indTaula(emptyDosMixed, indRebutjats, TableColumnsEnum.SUM, null, "Maxim", IndicadorRolEnum.MAXIM));
+        assertThat(executeGrafic(emptyDosMixed, null).getDades()).isEmpty();
+
+        // Empty range for UN_INDICADOR GAUGE_CHART must also return []
+        EstadisticaGraficWidgetEntity emptyUn = graficWidget("G1-EMPTY", TipusGraficEnum.GAUGE_CHART,
+                TipusGraficDataEnum.UN_INDICADOR, PeriodeUnitat.MES,
+                LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10));
+        emptyUn.getIndicadorsInfo().add(indTaula(emptyUn, indVisites, TableColumnsEnum.SUM, null, "Valor", null));
+        assertThat(executeGrafic(emptyUn, null).getDades()).isEmpty();
+
+        // Real zero fact day (2024-01-08..2024-01-08): SUM+SUM must preserve [{value: 0.0, max: 0.0}]
+        EstadisticaGraficWidgetEntity zeroDos = graficWidget("G2-ZERO", TipusGraficEnum.GAUGE_CHART,
+                TipusGraficDataEnum.DOS_INDICADORS, PeriodeUnitat.DIA,
+                LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 8));
+        zeroDos.getIndicadorsInfo().add(indTaula(zeroDos, indVisites, TableColumnsEnum.SUM, null, "Valor", IndicadorRolEnum.VALOR));
+        zeroDos.getIndicadorsInfo().add(indTaula(zeroDos, indRebutjats, TableColumnsEnum.SUM, null, "Maxim", IndicadorRolEnum.MAXIM));
+        InformeWidgetGraficItem zeroItem = executeGrafic(zeroDos, null);
+        assertThat(zeroItem.getDades()).hasSize(1);
+        assertThat(asDouble(zeroItem.getDades().get(0).get("value"))).isCloseTo(0.0, within(0.01));
+        assertThat(asDouble(zeroItem.getDades().get(0).get("max"))).isCloseTo(0.0, within(0.01));
     }
 
     @Test
