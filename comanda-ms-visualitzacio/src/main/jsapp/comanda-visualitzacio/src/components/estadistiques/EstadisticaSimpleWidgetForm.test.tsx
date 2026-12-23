@@ -5,6 +5,8 @@ import EstadisticaSimpleWidgetForm, { hasVisualOverrides } from './EstadisticaSi
 const mocks = vi.hoisted(() => ({
     useFormContextMock: vi.fn(),
     setFieldValueMock: vi.fn(),
+    unitatDebounceDisabled: undefined as boolean | undefined,
+    tipusIndicadorOnChange: undefined as ((value: any) => void) | undefined,
     tMock: vi.fn((selector: any) =>
         selector({
             page: {
@@ -54,26 +56,36 @@ vi.mock('reactlib', () => ({
         name,
         disabled,
         required,
+        debounceDisabled,
         onChange,
     }: {
         name: string;
         disabled?: boolean;
         required?: boolean;
+        debounceDisabled?: boolean;
         onChange?: (value: unknown) => void;
-    }) => (
-        <div
-            data-testid={`field-${name}`}
-            data-disabled={disabled ? 'true' : 'false'}
-            data-required={required ? 'true' : 'false'}
-        >
-            {name}
-            {onChange && (
-                <button type="button" onClick={() => onChange('FIRST_SEEN')}>
-                    {`setFirstSeen:${name}`}
-                </button>
-            )}
-        </div>
-    ),
+    }) => {
+        if (name === 'unitat') {
+            mocks.unitatDebounceDisabled = debounceDisabled;
+        }
+        if (name === 'tipusIndicador') {
+            mocks.tipusIndicadorOnChange = onChange;
+        }
+        return (
+            <div
+                data-testid={`field-${name}`}
+                data-disabled={disabled ? 'true' : 'false'}
+                data-required={required ? 'true' : 'false'}
+            >
+                {name}
+                {onChange && (
+                    <button type="button" onClick={() => onChange('FIRST_SEEN')}>
+                        {`setFirstSeen:${name}`}
+                    </button>
+                )}
+            </div>
+        );
+    },
     useFormContext: () => mocks.useFormContextMock(),
 }));
 
@@ -113,6 +125,8 @@ vi.mock('../FormFieldCustomAdvancedSearch', () => ({
 
 describe('EstadisticaSimpleWidgetForm', () => {
     afterEach(() => {
+        mocks.unitatDebounceDisabled = undefined;
+        mocks.tipusIndicadorOnChange = undefined;
         vi.clearAllMocks();
     });
 
@@ -181,6 +195,19 @@ describe('EstadisticaSimpleWidgetForm', () => {
         fireEvent.click(screen.getByRole('button', { name: 'setFirstSeen:tipusIndicador' }));
 
         expect(mocks.setFieldValueMock).toHaveBeenCalledWith('compararPeriodeAnterior', false);
+    });
+
+    it('EstadisticaSimpleWidgetForm_unitatDesactivaDebounce_iCanviarASumNetejaPeriodeIndicador', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, tipusIndicador: 'AVERAGE', periodeIndicador: 'MES' },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaSimpleWidgetForm />);
+        expect(mocks.unitatDebounceDisabled).toBe(true);
+
+        mocks.tipusIndicadorOnChange?.('SUM');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('periodeIndicador', null);
     });
 });
 

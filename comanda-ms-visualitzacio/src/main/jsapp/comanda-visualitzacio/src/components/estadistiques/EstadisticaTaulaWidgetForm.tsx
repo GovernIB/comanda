@@ -233,6 +233,7 @@ const EstadisticaTaulaWidgetForm: React.FC<EstadisticaTaulaWidgetFormProps> = ({
                                 required={false}
                                 allowNegative={false}
                                 decimalScale={0}
+                                debounceDisabled
                                 validator={(value) => {
                                     if (value == null || value === '') return undefined;
                                     const num = Number(value);

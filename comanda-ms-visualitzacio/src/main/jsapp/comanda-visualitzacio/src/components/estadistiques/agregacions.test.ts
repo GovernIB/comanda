@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     getHiddenAgregacioValuesForGrafic,
+    getHiddenTipusDadesForGrafic,
     getPeriodLevel,
     getUnitatsSuperiorsATemps,
     isUnitatSuperiorATemps,
@@ -40,6 +41,24 @@ describe('agregacions', () => {
         expect(isUnitatSuperiorATemps('AVERAGE', undefined, 'DIA')).toBe(false);
         expect(isUnitatSuperiorATemps('AVERAGE', 'MES', undefined)).toBe(false);
         expect(isUnitatSuperiorATemps(undefined, 'MES', 'DIA')).toBe(false);
+    });
+
+    it('getHiddenTipusDadesForGrafic_aplicaReglesPerTipusGrafic', () => {
+        expect(getHiddenTipusDadesForGrafic('PIE_CHART')).toEqual(['UN_INDICADOR', 'DOS_INDICADORS']);
+        expect(getHiddenTipusDadesForGrafic('SCATTER_CHART')).toEqual(['UN_INDICADOR', 'DOS_INDICADORS']);
+        expect(getHiddenTipusDadesForGrafic('HEATMAP_CHART')).toEqual(['UN_INDICADOR', 'DOS_INDICADORS']);
+        expect(getHiddenTipusDadesForGrafic('BAR_CHART')).toEqual(['DOS_INDICADORS']);
+        expect(getHiddenTipusDadesForGrafic('LINE_CHART')).toEqual(['DOS_INDICADORS']);
+        expect(getHiddenTipusDadesForGrafic('SPARK_LINE_CHART')).toEqual([
+            'DOS_INDICADORS',
+            'UN_INDICADOR_AMB_DESCOMPOSICIO',
+            'VARIS_INDICADORS',
+        ]);
+        expect(getHiddenTipusDadesForGrafic('GAUGE_CHART')).toEqual([
+            'UN_INDICADOR_AMB_DESCOMPOSICIO',
+            'VARIS_INDICADORS',
+        ]);
+        expect(getHiddenTipusDadesForGrafic(undefined)).toEqual([]);
     });
 
     it('getHiddenAgregacioValuesForGrafic_aplicaReglesPerTipusGraficITipusDades', () => {

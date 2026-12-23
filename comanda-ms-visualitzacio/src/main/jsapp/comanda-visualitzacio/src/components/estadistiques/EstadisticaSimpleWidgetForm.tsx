@@ -131,6 +131,9 @@ const EstadisticaSimpleWidgetForm: React.FC<EstadisticaSimpleWidgetFormProps> = 
                             if (AGREGACIONS_DATA.includes(value) && data?.compararPeriodeAnterior) {
                                 apiRef?.current?.setFieldValue('compararPeriodeAnterior', false);
                             }
+                            if (!AGREGACIONS_AMB_UNITAT.includes(value) && data?.periodeIndicador != null) {
+                                apiRef?.current?.setFieldValue('periodeIndicador', null);
+                            }
                         }}
                     />
                     <FieldHelp text={t($ => $.page.widget.form.help.tipusIndicador)} />
@@ -147,7 +150,7 @@ const EstadisticaSimpleWidgetForm: React.FC<EstadisticaSimpleWidgetFormProps> = 
                     <Divider sx={{ my: 1 }} />
                 </Grid>
                 <Grid size={6}>
-                    <FormField name="unitat" />
+                    <FormField name="unitat" debounceDisabled />
                 </Grid>
                 <Grid size={6}>
                     <FormField name="compararPeriodeAnterior" disabled={isDateAggregation} />

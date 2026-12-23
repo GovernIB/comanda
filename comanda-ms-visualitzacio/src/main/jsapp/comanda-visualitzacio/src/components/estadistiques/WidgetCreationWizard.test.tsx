@@ -53,6 +53,18 @@ const mocks = vi.hoisted(() => ({
                         validationError: 'Hi ha camps amb errors',
                     },
                 },
+                editor: {
+                    titleType: 'Tipus de títol',
+                    showDestacat: 'Mostrar com a destacat',
+                    template: 'Plantilla',
+                    textSize: 'Mida del text',
+                    textColor: 'Color del text',
+                    subtitleSize: 'Mida del subtítol',
+                    subtitleColor: 'Color del subtítol',
+                    backgroundColor: 'Color de fons',
+                    subtitlePosition: 'Posició del subtítol',
+                    subtitleSpacing: 'Separació del subtítol',
+                },
             },
             dashboards: {
                 action: {
@@ -127,12 +139,29 @@ vi.mock('./EstadisticaWidgetFormFields.tsx', () => ({
     DimensionsFields: () => <div data-testid="dimensions-fields" />,
     PeriodFields: () => <div data-testid="period-fields" />,
     FieldHelp: ({ text }: { text: string }) => <div data-testid="field-help">{text}</div>,
-    PersonalitzatFields: ({ hasOverrides, onExpandedChange }: { hasOverrides: boolean; onExpandedChange?: (expanded: boolean) => void }) => {
+    PersonalitzatFields: ({
+        hasOverrides,
+        destacatLabel,
+        plantillaLabel,
+        onExpandedChange,
+    }: {
+        hasOverrides: boolean;
+        destacatLabel?: string;
+        plantillaLabel?: string;
+        onExpandedChange?: (expanded: boolean) => void;
+    }) => {
         // Reprodueix el comportament real: en muntar-se, si ja hi ha overrides es desplega automàticament.
         useEffect(() => {
             if (hasOverrides) onExpandedChange?.(true);
         }, [hasOverrides]);
-        return <div data-testid="personalitzat-fields" data-has-overrides={hasOverrides ? 'true' : 'false'} />;
+        return (
+            <div
+                data-testid="personalitzat-fields"
+                data-has-overrides={hasOverrides ? 'true' : 'false'}
+                data-destacat-label={destacatLabel ?? ''}
+                data-plantilla-label={plantillaLabel ?? ''}
+            />
+        );
     },
     VoraGraphicalFormEditor: () => <div data-testid="vora-graphical-form-editor" />,
     hasVisualOverridesTitol: (data: any) => mocks.hasVisualOverridesTitolMock(data),
@@ -304,12 +333,13 @@ describe('WidgetCreationWizard', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Següent' })); // content -> visual
 
         expect(screen.getByTestId('widget-preview')).toHaveTextContent('TITOL');
-        expect(screen.getByTestId('field-tipusTitol')).toBeInTheDocument();
-        expect(screen.getByTestId('personalitzat-fields')).toBeInTheDocument();
+        expect(screen.getByTestId('field-tipusTitol')).toHaveTextContent('Tipus de títol');
+        expect(screen.getByTestId('personalitzat-fields')).toHaveAttribute('data-destacat-label', 'Mostrar com a destacat');
+        expect(screen.getByTestId('personalitzat-fields')).toHaveAttribute('data-plantilla-label', 'Plantilla');
         // Amb overrides ja detectats, la secció es desplega automàticament i mostra la posició/separació
         // del subtítol i l'editor gràfic de vores (rectangle + modal), no els camps plans antics.
-        expect(screen.getByTestId('field-posicioSubtitol')).toBeInTheDocument();
-        expect(screen.getByTestId('field-separacioSubtitol')).toBeInTheDocument();
+        expect(screen.getByTestId('field-posicioSubtitol')).toHaveTextContent('Posició del subtítol');
+        expect(screen.getByTestId('field-separacioSubtitol')).toHaveTextContent('Separació del subtítol');
         expect(screen.getByTestId('vora-graphical-form-editor')).toBeInTheDocument();
         expect(screen.queryByTestId('field-mostrarVora')).not.toBeInTheDocument();
 

@@ -316,13 +316,15 @@ const TitleVisualFields: React.FC<TitleVisualFieldsProps> = ({ hasOverrides, exp
     return (
         <Grid container spacing={1.5}>
             <Grid size={12}>
-                <FormField name="tipusTitol" />
+                <FormField name="tipusTitol" label={t($ => $.page.widget.editor.titleType)} />
             </Grid>
             <Grid size={12}>
                 <PersonalitzatFields
                     personalitzatLabel={t($ => $.page.widget.wizard.visual.personalitzat)}
                     personalitzatHelp={t($ => $.page.widget.wizard.visual.personalitzatHelp)}
                     personalitzatBadge={t($ => $.page.widget.wizard.visual.personalitzatBadge)}
+                    destacatLabel={t($ => $.page.widget.editor.showDestacat)}
+                    plantillaLabel={t($ => $.page.widget.editor.template)}
                     resetLabel={t($ => $.page.widget.wizard.visual.resetLabel)}
                     overrideFields={TITOL_OVERRIDE_FIELDS}
                     hasOverrides={hasOverrides}
@@ -340,25 +342,25 @@ const TitleVisualFields: React.FC<TitleVisualFieldsProps> = ({ hasOverrides, exp
             {expanded && (
                 <>
                     <Grid size={6}>
-                        <FormField name="midaFontTitol" type="number" required={false} />
+                        <FormField name="midaFontTitol" label={t($ => $.page.widget.editor.textSize)} type="number" required={false} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="colorTitol" type="color" required={false} />
+                        <FormField name="colorTitol" label={t($ => $.page.widget.editor.textColor)} type="color" required={false} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="midaFontSubtitol" type="number" required={false} />
+                        <FormField name="midaFontSubtitol" label={t($ => $.page.widget.editor.subtitleSize)} type="number" required={false} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="colorSubtitol" type="color" required={false} />
+                        <FormField name="colorSubtitol" label={t($ => $.page.widget.editor.subtitleColor)} type="color" required={false} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="colorFons" type="color" required={false} />
+                        <FormField name="colorFons" label={t($ => $.page.widget.editor.backgroundColor)} type="color" required={false} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="posicioSubtitol" />
+                        <FormField name="posicioSubtitol" label={t($ => $.page.widget.editor.subtitlePosition)} />
                     </Grid>
                     <Grid size={6}>
-                        <FormField name="separacioSubtitol" type="number" required={false} />
+                        <FormField name="separacioSubtitol" label={t($ => $.page.widget.editor.subtitleSpacing)} type="number" required={false} />
                     </Grid>
                     <Grid size={12}>
                         <VoraGraphicalFormEditor />

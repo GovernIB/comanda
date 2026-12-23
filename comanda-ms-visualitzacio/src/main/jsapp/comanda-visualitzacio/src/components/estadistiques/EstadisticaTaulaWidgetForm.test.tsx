@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     limitResultatsProps: undefined as undefined | {
         allowNegative?: boolean;
         decimalScale?: number;
+        debounceDisabled?: boolean;
         validator?: (value: any) => any;
     },
     tMock: vi.fn((selector: any) =>
@@ -70,15 +71,17 @@ vi.mock('reactlib', () => ({
         name,
         allowNegative,
         decimalScale,
+        debounceDisabled,
         validator,
     }: {
         name: string;
         allowNegative?: boolean;
         decimalScale?: number;
+        debounceDisabled?: boolean;
         validator?: (value: any) => any;
     }) => {
         if (name === 'limitResultats') {
-            mocks.limitResultatsProps = { allowNegative, decimalScale, validator };
+            mocks.limitResultatsProps = { allowNegative, decimalScale, debounceDisabled, validator };
         }
         return <div data-testid={`field-${name}`}>{name}</div>;
     },
@@ -300,6 +303,7 @@ describe('EstadisticaTaulaWidgetForm', () => {
 
         expect(mocks.limitResultatsProps?.allowNegative).toBe(false);
         expect(mocks.limitResultatsProps?.decimalScale).toBe(0);
+        expect(mocks.limitResultatsProps?.debounceDisabled).toBe(true);
         expect(mocks.limitResultatsProps?.validator?.('')).toBeUndefined();
         expect(mocks.limitResultatsProps?.validator?.(null)).toBeUndefined();
         expect(mocks.limitResultatsProps?.validator?.(10)).toBeUndefined();

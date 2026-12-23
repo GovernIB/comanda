@@ -30,6 +30,22 @@ export const isUnitatSuperiorATemps = (
     return getPeriodLevel(unitatAgregacio) > getPeriodLevel(tempsAgrupacio);
 };
 
+export const getHiddenTipusDadesForGrafic = (tipusGrafic?: string): string[] => {
+    if (tipusGrafic === 'PIE_CHART' || tipusGrafic === 'SCATTER_CHART' || tipusGrafic === 'HEATMAP_CHART') {
+        return ['UN_INDICADOR', 'DOS_INDICADORS'];
+    }
+    if (tipusGrafic === 'BAR_CHART' || tipusGrafic === 'LINE_CHART') {
+        return ['DOS_INDICADORS'];
+    }
+    if (tipusGrafic === 'SPARK_LINE_CHART') {
+        return ['DOS_INDICADORS', 'UN_INDICADOR_AMB_DESCOMPOSICIO', 'VARIS_INDICADORS'];
+    }
+    if (tipusGrafic === 'GAUGE_CHART') {
+        return ['UN_INDICADOR_AMB_DESCOMPOSICIO', 'VARIS_INDICADORS'];
+    }
+    return [];
+};
+
 export const getHiddenAgregacioValuesForGrafic = (tipusGrafic?: string, tipusDades?: string): string[] => {
     const hidden = [...AGREGACIONS_DATA];
     if (tipusGrafic === 'PIE_CHART' || tipusGrafic === 'GAUGE_CHART') {

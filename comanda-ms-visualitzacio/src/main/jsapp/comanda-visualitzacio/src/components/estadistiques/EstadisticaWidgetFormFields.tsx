@@ -484,7 +484,7 @@ export const PeriodFields: React.FC = () => {
             {isDateRangeVisible && (
                 <>
                     <Grid size={6}>
-                        <FormField name="absolutDataInici" />
+                        <FormField name="absolutDataInici" required />
                         <FieldHelp text={t($ => $.page.widget.form.help.absolutDataInici)} />
                     </Grid>
                     <Grid size={6}>
