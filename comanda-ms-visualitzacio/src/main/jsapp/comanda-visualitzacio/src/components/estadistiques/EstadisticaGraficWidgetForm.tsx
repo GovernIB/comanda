@@ -187,7 +187,13 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
             }
         }
         const effectiveTipusDades = currentTipusDadesValid ? data.tipusDades : undefined;
-        const effectiveAgrupar = currentTipusDadesValid ? data?.agruparPerDimensioDescomposicio : false;
+        let effectiveAgrupar = currentTipusDadesValid ? data?.agruparPerDimensioDescomposicio : false;
+        if (value === 'PIE_CHART' && effectiveTipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO') {
+            if (!effectiveAgrupar) {
+                apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', true);
+            }
+            effectiveAgrupar = true;
+        }
         if (effectiveTipusDades !== 'DOS_INDICADORS' && data?.tipusValors != null) {
             apiRef?.current?.setFieldValue('tipusValors', null);
         }
@@ -210,7 +216,7 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
     };
 
     const handleTipusDadesChange = (value: string) => {
-        const nextAgrupar = value === 'UN_INDICADOR_AMB_DESCOMPOSICIO' ? data?.agruparPerDimensioDescomposicio : false;
+        let nextAgrupar = value === 'UN_INDICADOR_AMB_DESCOMPOSICIO' ? data?.agruparPerDimensioDescomposicio : false;
         if (value !== 'UN_INDICADOR_AMB_DESCOMPOSICIO') {
             if (data?.agruparPerDimensioDescomposicio) {
                 apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', false);
@@ -218,6 +224,11 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
             if (data?.descomposicioDimensio != null) {
                 apiRef?.current?.setFieldValue('descomposicioDimensio', null);
             }
+        } else if (chartType === 'PIE_CHART') {
+            if (!data?.agruparPerDimensioDescomposicio) {
+                apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', true);
+            }
+            nextAgrupar = true;
         }
         if (value !== 'DOS_INDICADORS' && data?.tipusValors != null) {
             apiRef?.current?.setFieldValue('tipusValors', null);
@@ -401,6 +412,7 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                                         name="agruparPerDimensioDescomposicio"
                                         type={"checkbox"}
                                         disabled={isPieTypeVisible}
+                                        componentProps={isPieTypeVisible ? { checked: true } : undefined}
                                         onChange={handleAgruparPerDimensioChange}
                                     />
                                     <FieldHelp text={t($ => $.page.widget.form.help.agruparPerDimensioDescomposicio)} />

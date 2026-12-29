@@ -972,5 +972,52 @@ class DashboardExportMapperTest {
         EstadisticaGraficWidgetEntity entityDup = mapper.toGraficWidgetEntity(
                 exportDup, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
         assertThat(entityDup.getIndicadorsInfo()).hasSize(1);
+
+        // Cas 4: DOS_INDICADORS mesclant indicadorInfo (rol=null) i indicadorsInfo[0] (rol=VALOR) -> no el duplica
+        IndicadorTaulaExport valAmbRol = new IndicadorTaulaExport();
+        valAmbRol.setIndicadorCodi("VAL_IND");
+        valAmbRol.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        valAmbRol.setTitol("Valor");
+        valAmbRol.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.VALOR);
+
+        EstadisticaGraficWidgetExport exportDosDupRol = new EstadisticaGraficWidgetExport();
+        exportDosDupRol.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        exportDosDupRol.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        exportDosDupRol.setIndicadorInfo(legacyVal);
+        exportDosDupRol.setIndicadorsInfo(List.of(valAmbRol, maxExp));
+
+        EstadisticaGraficWidgetEntity entityDosDupRol = mapper.toGraficWidgetEntity(
+                exportDosDupRol, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityDosDupRol.getIndicadorsInfo()).hasSize(2);
+        assertThat(entityDosDupRol.getIndicadorsInfo().get(0).getIndicador()).isSameAs(indVal);
+        assertThat(entityDosDupRol.getIndicadorsInfo().get(1).getIndicador()).isSameAs(indMax);
+
+        // Cas 5: DOS_INDICADORS amb el mateix indicador a indicadorInfo (rol=null) i a indicadorsInfo (rol=MAXIM) -> manté ambdós
+        IndicadorTaulaExport mateixIndComMaxim = new IndicadorTaulaExport();
+        mateixIndComMaxim.setIndicadorCodi("VAL_IND");
+        mateixIndComMaxim.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        mateixIndComMaxim.setTitol("Valor");
+        mateixIndComMaxim.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+
+        EstadisticaGraficWidgetExport exportDosMateixInd = new EstadisticaGraficWidgetExport();
+        exportDosMateixInd.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        exportDosMateixInd.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        exportDosMateixInd.setIndicadorInfo(legacyVal);
+        exportDosMateixInd.setIndicadorsInfo(List.of(mateixIndComMaxim));
+
+        EstadisticaGraficWidgetEntity entityDosMateixInd = mapper.toGraficWidgetEntity(
+                exportDosMateixInd, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityDosMateixInd.getIndicadorsInfo()).hasSize(2);
+
+        // Cas 6: UN_INDICADOR mesclant indicadorInfo (rol=null) i indicadorsInfo[0] (rol=VALOR) -> no el duplica
+        EstadisticaGraficWidgetExport exportUnDupRol = new EstadisticaGraficWidgetExport();
+        exportUnDupRol.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        exportUnDupRol.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        exportUnDupRol.setIndicadorInfo(legacyVal);
+        exportUnDupRol.setIndicadorsInfo(List.of(valAmbRol));
+
+        EstadisticaGraficWidgetEntity entityUnDupRol = mapper.toGraficWidgetEntity(
+                exportUnDupRol, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityUnDupRol.getIndicadorsInfo()).hasSize(1);
     }
 }

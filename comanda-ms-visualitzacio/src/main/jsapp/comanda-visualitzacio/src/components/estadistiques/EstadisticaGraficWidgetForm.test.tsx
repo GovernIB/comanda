@@ -62,12 +62,14 @@ vi.mock('reactlib', () => ({
         disabled,
         required,
         hiddenEnumValues,
+        componentProps,
         onChange,
     }: {
         name: string;
         disabled?: boolean;
         required?: boolean;
         hiddenEnumValues?: string[];
+        componentProps?: { checked?: boolean };
         onChange?: (value: any) => void;
     }) => {
         mocks.fieldOnChanges[name] = onChange;
@@ -76,6 +78,7 @@ vi.mock('reactlib', () => ({
                 data-testid={`field-${name}`}
                 data-disabled={disabled ? 'true' : 'false'}
                 data-required={required ? 'true' : 'false'}
+                data-checked={componentProps?.checked !== undefined ? String(componentProps.checked) : ''}
                 data-hidden-enum-values={(hiddenEnumValues ?? []).join(',')}
             >
                 {name}
@@ -757,6 +760,7 @@ describe('EstadisticaGraficWidgetForm', () => {
 
         const { unmount } = render(<EstadisticaGraficWidgetForm />);
         expect(screen.getByTestId('field-agruparPerDimensioDescomposicio')).toHaveAttribute('data-disabled', 'true');
+        expect(screen.getByTestId('field-agruparPerDimensioDescomposicio')).toHaveAttribute('data-checked', 'true');
         unmount();
 
         mocks.useFormContextMock.mockReturnValue({
@@ -789,5 +793,46 @@ describe('EstadisticaGraficWidgetForm', () => {
 
         render(<EstadisticaGraficWidgetForm />);
         expect(screen.getByTestId('field-gaugeMin')).toBeInTheDocument();
+    });
+
+    it('EstadisticaGraficWidgetForm_enPassarAPieAmbDescomposicio_forcaAgruparPerDimensioACert', () => {
+        // 1. Canviant de BAR_CHART (amb agruparPerDimensioDescomposicio=false) a PIE_CHART
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agruparPerDimensioDescomposicio: false,
+                tempsAgrupacio: 'MES',
+                agregacio: 'SUM',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        mocks.setFieldValueMock.mockClear();
+        mocks.fieldOnChanges.tipusGrafic?.('PIE_CHART');
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agruparPerDimensioDescomposicio', true);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tempsAgrupacio', null);
+        unmount();
+
+        // 2. Seleccionant UN_INDICADOR_AMB_DESCOMPOSICIO amb PIE_CHART ja seleccionat
+        mocks.setFieldValueMock.mockClear();
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'PIE_CHART',
+                tipusDades: 'VARIS_INDICADORS',
+                agruparPerDimensioDescomposicio: false,
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.setFieldValueMock.mockClear();
+        mocks.fieldOnChanges.tipusDades?.('UN_INDICADOR_AMB_DESCOMPOSICIO');
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agruparPerDimensioDescomposicio', true);
     });
 });

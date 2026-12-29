@@ -5,6 +5,8 @@ import es.caib.comanda.client.model.Entorn;
 import es.caib.comanda.client.model.EntornApp;
 import es.caib.comanda.estadistica.logic.helper.AtributsVisualsHelper;
 import es.caib.comanda.estadistica.logic.helper.EstadisticaClientHelper;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum;
+import es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum;
 import es.caib.comanda.estadistica.logic.intf.model.export.*;
 import es.caib.comanda.estadistica.logic.intf.model.widget.WidgetTipus;
 import es.caib.comanda.estadistica.persist.entity.dashboard.DashboardEntity;
@@ -315,14 +317,28 @@ public interface DashboardExportMapper {
         if (dto == null || dto.getIndicadorInfo() == null) {
             return;
         }
+        IndicadorTaulaExport legacy = dto.getIndicadorInfo();
+        boolean checkRol = dto.getTipusDades() == null || TipusGraficDataEnum.DOS_INDICADORS.equals(dto.getTipusDades());
+        IndicadorRolEnum legacyRol = checkRol
+                ? (IndicadorRolEnum.MAXIM.equals(legacy.getRol()) ? IndicadorRolEnum.MAXIM : IndicadorRolEnum.VALOR)
+                : null;
         List<IndicadorTaulaExport> exportList = dto.getIndicadorsInfo();
         boolean alreadyPresent = exportList != null && exportList.stream()
                 .filter(Objects::nonNull)
-                .anyMatch(existing -> existing.equals(dto.getIndicadorInfo()));
+                .anyMatch(existing -> {
+                    IndicadorRolEnum existingRol = checkRol
+                            ? (IndicadorRolEnum.MAXIM.equals(existing.getRol()) ? IndicadorRolEnum.MAXIM : IndicadorRolEnum.VALOR)
+                            : null;
+                    return Objects.equals(existing.getIndicadorCodi(), legacy.getIndicadorCodi())
+                            && Objects.equals(existing.getAgregacio(), legacy.getAgregacio())
+                            && Objects.equals(existing.getUnitatAgregacio(), legacy.getUnitatAgregacio())
+                            && Objects.equals(existing.getTitol(), legacy.getTitol())
+                            && Objects.equals(existingRol, legacyRol);
+                });
         if (alreadyPresent) {
             return;
         }
-        IndicadorTaulaEntity legacyEntity = toIndicadorTaulaEntity(dto.getIndicadorInfo(), entornAppId, indicadorRepository);
+        IndicadorTaulaEntity legacyEntity = toIndicadorTaulaEntity(legacy, entornAppId, indicadorRepository);
         if (legacyEntity == null) {
             return;
         }
