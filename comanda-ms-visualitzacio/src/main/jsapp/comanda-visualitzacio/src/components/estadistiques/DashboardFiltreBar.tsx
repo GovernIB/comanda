@@ -46,21 +46,57 @@ type PeriodeFiltreControlProps = {
     onChange: (periode: Periode | undefined) => void;
 };
 
+const parseIsoDayjs = (isoDate?: string): Dayjs | null => {
+    if (!isoDate) return null;
+    const parsed = dayjs(isoDate);
+    return parsed.isValid() ? parsed : null;
+};
+
 const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreControlProps) => {
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    const [iniciValue, setIniciValue] = useState<Dayjs | null>(() => parseIsoDayjs(periode?.absolutDataInici));
+    const [fiValue, setFiValue] = useState<Dayjs | null>(() => parseIsoDayjs(periode?.absolutDataFi));
 
-    const handleDateChange = (field: 'absolutDataInici' | 'absolutDataFi', value: Dayjs | null) => {
+    useEffect(() => {
+        setIniciValue(parseIsoDayjs(periode?.absolutDataInici));
+    }, [periode?.absolutDataInici]);
+
+    useEffect(() => {
+        setFiValue(parseIsoDayjs(periode?.absolutDataFi));
+    }, [periode?.absolutDataFi]);
+
+    const handleDateChange = (
+        field: 'absolutDataInici' | 'absolutDataFi',
+        value: Dayjs | null,
+        context?: { validationError?: unknown }
+    ) => {
+        if (field === 'absolutDataInici') {
+            setIniciValue(value);
+        } else {
+            setFiValue(value);
+        }
+        // Mentre l'usuari tecleja una data incompleta o fora de rang (p. ex. any "0002"),
+        // no propagam el canvi per evitar enviar "Invalid Date" o peticions espúries al backend.
+        if (value !== null && (!value.isValid() || context?.validationError != null)) {
+            return;
+        }
+        const formatted = value ? value.format('YYYY-MM-DD') : undefined;
+        if (formatted === periode?.[field]) {
+            return;
+        }
         const next: Periode = {
             periodeMode: 'ABSOLUT',
             absolutTipus: 'DATE_RANGE',
             ...periode,
-            [field]: value?.format('YYYY-MM-DD'),
+            [field]: formatted,
         };
         onChange(next.absolutDataInici || next.absolutDataFi ? next : undefined);
     };
 
     const handleQuickRange = (range: QuickRange) => {
         const { inici, fi } = range.compute();
+        setIniciValue(inici);
+        setFiValue(fi);
         onChange({
             periodeMode: 'ABSOLUT',
             absolutTipus: 'DATE_RANGE',
@@ -70,18 +106,25 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
         setMenuAnchor(null);
     };
 
+    const handleClearRange = () => {
+        setIniciValue(null);
+        setFiValue(null);
+        onChange(undefined);
+        setMenuAnchor(null);
+    };
+
     return (
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             <DatePicker
                 label={filtre.titol || 'Des de'}
-                value={periode?.absolutDataInici ? dayjs(periode.absolutDataInici) : null}
-                onChange={(value) => handleDateChange('absolutDataInici', value)}
+                value={iniciValue}
+                onChange={(value, context) => handleDateChange('absolutDataInici', value, context)}
                 slotProps={{ textField: { size: 'small', sx: { width: 150 } } }}
             />
             <DatePicker
                 label="Fins a"
-                value={periode?.absolutDataFi ? dayjs(periode.absolutDataFi) : null}
-                onChange={(value) => handleDateChange('absolutDataFi', value)}
+                value={fiValue}
+                onChange={(value, context) => handleDateChange('absolutDataFi', value, context)}
                 slotProps={{ textField: { size: 'small', sx: { width: 150 } } }}
             />
             <Tooltip title="Períodes predefinits">
@@ -95,7 +138,7 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
                         {range.label}
                     </MenuItem>
                 ))}
-                <MenuItem onClick={() => { onChange(undefined); setMenuAnchor(null); }}>
+                <MenuItem onClick={handleClearRange}>
                     <em>Netejar (període propi de cada widget)</em>
                 </MenuItem>
             </Menu>

@@ -1020,4 +1020,51 @@ class DashboardExportMapperTest {
                 exportUnDupRol, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
         assertThat(entityUnDupRol.getIndicadorsInfo()).hasSize(1);
     }
+
+    @Test
+    void estadisticaWidgetExport_serialitzacioJson_noDuplicaClauTipusIDeserialitzaCorrectament() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        EstadisticaSimpleWidgetExport simple = new EstadisticaSimpleWidgetExport();
+        simple.setTitol("Simple");
+        simple.setTipus(WidgetTipus.SIMPLE);
+
+        EstadisticaGraficWidgetExport grafic = new EstadisticaGraficWidgetExport();
+        grafic.setTitol("Grafic");
+        grafic.setTipus(WidgetTipus.GRAFIC);
+
+        EstadisticaTaulaWidgetExport taula = new EstadisticaTaulaWidgetExport();
+        taula.setTitol("Taula");
+        taula.setTipus(WidgetTipus.TAULA);
+
+        // També comprovam que sense setTipus(...) explícit, Jackson continua escrivint "tipus" exactament una vegada
+        EstadisticaGraficWidgetExport graficSenseTipus = new EstadisticaGraficWidgetExport();
+        graficSenseTipus.setTitol("Grafic Sense Tipus");
+
+        for (EstadisticaWidgetExport widget : List.of(simple, grafic, taula, graficSenseTipus)) {
+            DashboardItemExport item = new DashboardItemExport();
+            item.setWidget(widget);
+
+            String json = objectMapper.writeValueAsString(item);
+            int tipusOccurrences = json.split("\"tipus\"", -1).length - 1;
+            assertThat(tipusOccurrences)
+                    .as("La clau \"tipus\" ha d'aparèixer exactament una vegada al JSON: %s", json)
+                    .isEqualTo(1);
+
+            DashboardItemExport restored = objectMapper.readValue(json, DashboardItemExport.class);
+            assertThat(restored.getWidget()).isInstanceOf(widget.getClass());
+            WidgetTipus expectedTipus = widget instanceof EstadisticaSimpleWidgetExport ? WidgetTipus.SIMPLE
+                    : widget instanceof EstadisticaGraficWidgetExport ? WidgetTipus.GRAFIC
+                    : WidgetTipus.TAULA;
+            assertThat(restored.getWidget().getTipus()).isEqualTo(expectedTipus);
+            assertThat(restored.getWidget().getTitol()).isEqualTo(widget.getTitol());
+        }
+
+        // Retrocompatibilitat: JSON antic amb clau "tipus" duplicada continua deserialitzant-se correctament
+        String legacyDupJson = "{\"widget\":{\"tipus\":\"GRAFIC\",\"titol\":\"Legacy\",\"tipus\":\"GRAFIC\"}}";
+        DashboardItemExport restoredLegacy = objectMapper.readValue(legacyDupJson, DashboardItemExport.class);
+        assertThat(restoredLegacy.getWidget()).isInstanceOf(EstadisticaGraficWidgetExport.class);
+        assertThat(restoredLegacy.getWidget().getTipus()).isEqualTo(WidgetTipus.GRAFIC);
+        assertThat(restoredLegacy.getWidget().getTitol()).isEqualTo("Legacy");
+    }
 }

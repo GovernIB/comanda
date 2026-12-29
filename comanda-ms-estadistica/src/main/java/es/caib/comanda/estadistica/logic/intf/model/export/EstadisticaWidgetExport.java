@@ -1,5 +1,6 @@
 package es.caib.comanda.estadistica.logic.intf.model.export;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeAbsolutTipus;
@@ -49,6 +50,9 @@ public class EstadisticaWidgetExport implements Serializable {
     @Size(max = es.caib.comanda.estadistica.persist.entity.widget.EstadisticaWidgetEntity.DESCRIPCIO_MAX_LENGTH)
     protected String descripcio;
 
+    // @JsonTypeInfo(include = As.PROPERTY, property = "tipus", visible = true) ja escriu "tipus" en serialitzar;
+    // WRITE_ONLY evita duplicar la clau al JSON exportat mantenint el camp poblat en deserialitzar.
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     protected WidgetTipus tipus;
 
     // Dimensions per les que filtrar

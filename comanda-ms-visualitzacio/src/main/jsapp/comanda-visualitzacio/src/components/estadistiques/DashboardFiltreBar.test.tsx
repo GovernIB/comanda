@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -25,6 +26,13 @@ const dimensioFiltre: DashboardFiltre = {
     tipus: 'DIMENSIO',
     dimensioCodi: 'ORG',
     ordre: 1,
+};
+
+const periodeFiltre: DashboardFiltre = {
+    id: 2,
+    tipus: 'PERIODE',
+    titol: 'Període',
+    ordre: 2,
 };
 
 describe('DashboardFiltreBar', () => {
@@ -74,5 +82,101 @@ describe('DashboardFiltreBar', () => {
 
         const flexBox = container.firstChild as HTMLElement;
         expect(flexBox).toHaveStyle({ flexWrap: 'nowrap' });
+    });
+
+    it('DashboardFiltreBar_periode_teclejarDataIncompletaNoPropagaInvalidDateINomesEmetDataValida', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        renderComponent(
+            <DashboardFiltreBar
+                filtres={[periodeFiltre]}
+                value={{}}
+                onChange={onChange}
+                aplicacioId={1}
+            />
+        );
+
+        const startGroup = screen.getByRole('group', { name: 'Període' });
+        const monthSpin = startGroup.querySelector('[aria-label="Month"]') as HTMLElement;
+
+        // Tecleig parcial (mes i dia sense any -> data invàlida): mai no ha de propagar "Invalid Date"
+        await user.click(monthSpin);
+        await user.keyboard('0620');
+        expect(onChange).not.toHaveBeenCalled();
+
+        // Tecleig parcial d'any ("202" -> any 0202 fora de rang minDate): tampoc no ha de propagar
+        await user.keyboard('202');
+        expect(onChange).not.toHaveBeenCalled();
+
+        // Completar l'any (2025): ara sí que ha d'emetre la data ISO vàlida
+        await user.keyboard('5');
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({
+            periode: {
+                periodeMode: 'ABSOLUT',
+                absolutTipus: 'DATE_RANGE',
+                absolutDataInici: '2025-06-20',
+            },
+        });
+    });
+
+    it('DashboardFiltreBar_periode_netejarDataValidaEliminaElCampIElPeriodeSiQuedaBuit', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        renderComponent(
+            <DashboardFiltreBar
+                filtres={[periodeFiltre]}
+                value={{
+                    periode: {
+                        periodeMode: 'ABSOLUT',
+                        absolutTipus: 'DATE_RANGE',
+                        absolutDataInici: '2025-06-20',
+                    },
+                }}
+                onChange={onChange}
+                aplicacioId={1}
+            />
+        );
+
+        const startGroup = screen.getByRole('group', { name: 'Període' });
+        const sections = Array.from(startGroup.querySelectorAll('[role="spinbutton"]')) as HTMLElement[];
+        for (const section of sections) {
+            await user.click(section);
+            await user.keyboard('{Backspace}');
+        }
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ periode: undefined });
+    });
+
+    it('DashboardFiltreBar_periode_predefinitDespresDEntradaInvalidaRestauraEstatLocal', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        renderComponent(
+            <DashboardFiltreBar
+                filtres={[periodeFiltre]}
+                value={{}}
+                onChange={onChange}
+                aplicacioId={1}
+            />
+        );
+
+        // Escrivim entrada parcial invàlida al camp d'inici
+        const startGroup = screen.getByRole('group', { name: 'Període' });
+        const monthSpin = startGroup.querySelector('[aria-label="Month"]') as HTMLElement;
+        await user.click(monthSpin);
+        await user.keyboard('0620');
+        expect(onChange).not.toHaveBeenCalled();
+
+        // Seleccionam un període predefinit ("Darrer mes")
+        await user.click(screen.getByRole('button', { name: 'Períodes predefinits' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Darrer mes' }));
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        const emitted = onChange.mock.calls[0][0].periode;
+        expect(emitted.periodeMode).toBe('ABSOLUT');
+        expect(emitted.absolutTipus).toBe('DATE_RANGE');
+        expect(emitted.absolutDataInici).toMatch(/^\d{4}-\d{2}-01$/);
+        expect(emitted.absolutDataFi).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 });
