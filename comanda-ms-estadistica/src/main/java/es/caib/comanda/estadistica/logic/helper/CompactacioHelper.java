@@ -9,8 +9,11 @@ import es.caib.comanda.estadistica.persist.entity.estadistiques.TempsEntity;
 import es.caib.comanda.estadistica.persist.repository.DimensioValorRepository;
 import es.caib.comanda.estadistica.persist.repository.FetRepository;
 import es.caib.comanda.estadistica.persist.repository.IndicadorRepository;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,7 @@ public class CompactacioHelper {
     private final IndicadorRepository indicadorRepository;
     private final EstadisticaClientHelper estadisticaClientHelper;
     private final EstadisticaHelper estadisticaHelper;
+    private final CacheHelper cacheHelper;
 
     private static final CompactacioEnum TIPUS_DEFECTE = CompactacioEnum.SUMA;
 
@@ -55,12 +59,14 @@ public class CompactacioHelper {
                              FetRepository fetRepository,
                              IndicadorRepository indicadorRepository,
                              EstadisticaClientHelper estadisticaClientHelper,
-                             EstadisticaHelper estadisticaHelper) {
+                             EstadisticaHelper estadisticaHelper,
+                             CacheHelper cacheHelper) {
         this.dimensioValorRepository = dimensioValorRepository;
         this.fetRepository = fetRepository;
         this.indicadorRepository = indicadorRepository;
         this.estadisticaClientHelper = estadisticaClientHelper;
         this.estadisticaHelper = estadisticaHelper;
+        this.cacheHelper = cacheHelper;
     }
 
 
@@ -145,6 +151,9 @@ public class CompactacioHelper {
 //                }
 //                totalFetsActualitzats += compactarPerPeriode(llistaSetmanal, entornAppId, indicadorsPerEntorn, PeriodeTarget.SETMANAL);
 //            }
+            if ((totalFetsActualitzats > 0 || totalFetsEliminats > 0) && cacheHelper != null) {
+                cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
+            }
             log.info("[Compactacio] Fase 2 finalitzada. Fets actualitzats/creats: {}, fets eliminats: {}", totalFetsActualitzats, totalFetsEliminats);
         } catch (Exception e) {
             log.warn("[Compactacio] Error durant la fase de compactació temporal/retenció", e);

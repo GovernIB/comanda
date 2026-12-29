@@ -31,7 +31,9 @@ import { WidgetPreview } from './WidgetPreview.tsx';
 import type { DashboardWidgetType } from './DashboardEditorSidePanel.tsx';
 import {
     TIPUS_GRAFIC_NO_SUPORTATS,
+    aplicaTempsAgrupacioForGrafic,
     getHiddenAgregacioValuesForGrafic,
+    getHiddenTipusDadesForGrafic,
     isUnitatSuperiorATemps,
 } from './agregacions.ts';
 
@@ -100,8 +102,18 @@ export const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): 
         if (isEmpty(data?.tipusGrafic) || isEmpty(data?.tipusDades)) return false;
         if (TIPUS_GRAFIC_NO_SUPORTATS.includes(data.tipusGrafic)) return false;
         const tipusDades = data.tipusDades;
-        const hiddenAgregacions = getHiddenAgregacioValuesForGrafic(data.tipusGrafic, tipusDades);
-        const aplicaTempsAgrupacio = !(tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && data?.agruparPerDimensioDescomposicio === true);
+        if (getHiddenTipusDadesForGrafic(data.tipusGrafic).includes(tipusDades)) return false;
+        const hiddenAgregacions = getHiddenAgregacioValuesForGrafic(
+            data.tipusGrafic,
+            tipusDades,
+            data?.tempsAgrupacio,
+            data?.agruparPerDimensioDescomposicio
+        );
+        const aplicaTempsAgrupacio = aplicaTempsAgrupacioForGrafic(
+            data.tipusGrafic,
+            tipusDades,
+            data?.agruparPerDimensioDescomposicio
+        );
         if (aplicaTempsAgrupacio && isEmpty(data?.tempsAgrupacio)) return false;
 
         if (tipusDades === 'UN_INDICADOR' || tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' || tipusDades === 'DOS_INDICADORS') {
@@ -114,7 +126,7 @@ export const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): 
             if (isEmpty(data?.indicadorMax) || isEmpty(data?.agregacioMax)) return false;
             if (hiddenAgregacions.includes(data.agregacioMax)) return false;
             if (data.agregacioMax === 'AVERAGE' && isEmpty(data?.unitatAgregacioMax)) return false;
-            if (isUnitatSuperiorATemps(data.agregacioMax, data.unitatAgregacioMax, data.tempsAgrupacio)) return false;
+            if (aplicaTempsAgrupacio && isUnitatSuperiorATemps(data.agregacioMax, data.unitatAgregacioMax, data.tempsAgrupacio)) return false;
             if (isEmpty(data?.tipusValors)) return false;
         }
         if (tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && isEmpty(data?.descomposicioDimensio)) return false;
@@ -126,7 +138,7 @@ export const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): 
                 if (isEmpty(ind?.indicador) || isEmpty(ind?.titol) || isEmpty(ind?.agregacio)) return false;
                 if (hiddenAgregacions.includes(ind.agregacio)) return false;
                 if (ind.agregacio === 'AVERAGE' && isEmpty(ind?.unitatAgregacio)) return false;
-                if (isUnitatSuperiorATemps(ind.agregacio, ind.unitatAgregacio, data.tempsAgrupacio)) return false;
+                if (aplicaTempsAgrupacio && isUnitatSuperiorATemps(ind.agregacio, ind.unitatAgregacio, data.tempsAgrupacio)) return false;
                 if (ind.agregacio === 'PERCENTAGE') {
                     hasPercentage = true;
                 } else {
@@ -157,22 +169,102 @@ export const isIndicatorsStepValid = (kind: WidgetKind | undefined, data: any): 
 };
 
 
+const PRESET_PERIODES_AMB_COUNT = [
+    'DARRERS_N_DIES',
+    'DARRERES_N_SETMANES',
+    'DARRERS_N_MESOS',
+    'DARRERS_N_TRIMESTRES',
+    'DARRERS_N_ANYS',
+];
+
+const MAX_SPECIFIC_PERIOD_BY_UNIT: Record<string, number> = {
+    SETMANA: 53,
+    MES: 12,
+    TRIMESTRE: 4,
+};
+
+/** Nombre de setmanes ISO-8601 d'un any gregorià (53 si 1 gen o 31 des cau en dijous; 52 altrament). */
+const getIsoWeeksInYear = (year: number): number => {
+    const jan1 = new Date(Date.UTC(2000, 0, 1));
+    jan1.setUTCFullYear(year);
+    const dec31 = new Date(Date.UTC(2000, 11, 31));
+    dec31.setUTCFullYear(year);
+    return jan1.getUTCDay() === 4 || dec31.getUTCDay() === 4 ? 53 : 52;
+};
+
+const toComparableDate = (value: unknown): number | null => {
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+        if (isoMatch) {
+            return Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+        }
+        const parsed = Date.parse(trimmed);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+    if (value instanceof Date) {
+        return Number.isFinite(value.getTime())
+            ? Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
+            : null;
+    }
+    if (typeof value === 'object' && value !== null && typeof (value as { toDate?: unknown }).toDate === 'function') {
+        return toComparableDate((value as { toDate: () => Date }).toDate());
+    }
+    return null;
+};
+
 /** Comprova els camps obligatoris de la passa "Període", replicant ValidWidgetValidator.validatePeriode. */
-const isPeriodStepValid = (data: any): boolean => {
+export const isPeriodStepValid = (data: any): boolean => {
     const mode = data?.periodeMode;
     if (isEmpty(mode)) return false;
-    if (mode === 'PRESET') return !isEmpty(data?.presetPeriode);
+    if (mode === 'PRESET') {
+        if (isEmpty(data?.presetPeriode)) return false;
+        if (PRESET_PERIODES_AMB_COUNT.includes(data.presetPeriode)) {
+            if (isEmpty(data?.presetCount)) return false;
+            const count = Number(data.presetCount);
+            if (!Number.isFinite(count) || count <= 0) return false;
+        }
+        return true;
+    }
     if (mode === 'RELATIU') {
-        return !isEmpty(data?.relatiuPuntReferencia) && !isEmpty(data?.relatiuCount)
-            && !isEmpty(data?.relatiueUnitat) && !isEmpty(data?.relatiuAlineacio);
+        if (isEmpty(data?.relatiuPuntReferencia) || isEmpty(data?.relatiuCount)
+            || isEmpty(data?.relatiueUnitat) || isEmpty(data?.relatiuAlineacio)) {
+            return false;
+        }
+        const count = Number(data.relatiuCount);
+        return Number.isFinite(count) && count > 0;
     }
     if (mode === 'ABSOLUT') {
         if (isEmpty(data?.absolutTipus)) return false;
-        if (data.absolutTipus === 'DATE_RANGE') return !isEmpty(data?.absolutDataInici);
+        if (data.absolutTipus === 'DATE_RANGE') {
+            if (isEmpty(data?.absolutDataInici)) return false;
+            if (!isEmpty(data?.absolutDataFi)) {
+                const start = toComparableDate(data.absolutDataInici);
+                const end = toComparableDate(data.absolutDataFi);
+                if (start !== null && end !== null && end < start) return false;
+            }
+            return true;
+        }
         if (data.absolutTipus === 'SPECIFIC_PERIOD_OF_YEAR') {
             if (isEmpty(data?.absolutAnyReferencia)) return false;
             if (data.absolutAnyReferencia === 'SPECIFIC_YEAR' && isEmpty(data?.absolutAnyValor)) return false;
-            return !isEmpty(data?.absolutPeriodeUnitat) && !isEmpty(data?.absolutPeriodeInici) && !isEmpty(data?.absolutPeriodeFi);
+            if (isEmpty(data?.absolutPeriodeUnitat) || isEmpty(data?.absolutPeriodeInici) || isEmpty(data?.absolutPeriodeFi)) {
+                return false;
+            }
+            let maxPeriod = MAX_SPECIFIC_PERIOD_BY_UNIT[data.absolutPeriodeUnitat];
+            if (!maxPeriod) return false;
+            if (data.absolutPeriodeUnitat === 'SETMANA' && data.absolutAnyReferencia === 'SPECIFIC_YEAR') {
+                const year = Number(data.absolutAnyValor);
+                if (Number.isInteger(year)) {
+                    maxPeriod = getIsoWeeksInYear(year);
+                }
+            }
+            const inici = Number(data.absolutPeriodeInici);
+            const fi = Number(data.absolutPeriodeFi);
+            return Number.isFinite(inici) && Number.isFinite(fi)
+                && inici >= 1 && inici <= maxPeriod
+                && fi >= 1 && fi <= maxPeriod
+                && fi >= inici;
         }
         return true;
     }

@@ -216,6 +216,11 @@ const ColumnesTable: React.FC<ColumnesTableProps> = ({name, label, mostrarUnitat
             newRow[fieldName] = value;
         }
 
+        // En canviar a una agregació sense unitat d'agregació (o buidar-la), s'elimina la unitat residual
+        if (fieldName === 'agregacio' && (!value || !AGREGACIONS_AMB_UNITAT.includes(value))) {
+            delete newRow.unitatAgregacio;
+        }
+
         newColumnes[index] = newRow;
         setColumnes(newColumnes);
         updateFormData(newColumnes);

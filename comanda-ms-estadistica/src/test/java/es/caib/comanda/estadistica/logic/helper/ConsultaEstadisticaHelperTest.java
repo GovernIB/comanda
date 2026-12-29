@@ -2181,8 +2181,8 @@ class ConsultaEstadisticaHelperTest {
             .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)))
             .build();
 
-        when(fetRepository.getValorSimpleAgregat(any(), any(), any(), any(), argThat(ia -> ia != null && "IND1".equals(ia.getIndicadorCodi())), any())).thenReturn("25");
-        when(fetRepository.getValorSimpleAgregat(any(), any(), any(), any(), argThat(ia -> ia != null && "IND2".equals(ia.getIndicadorCodi())), any())).thenReturn("75");
+        when(fetRepository.getValorSimpleAgregatRaw(any(), any(), any(), any(), argThat(ia -> ia != null && "IND1".equals(ia.getIndicadorCodi())), any())).thenReturn(new java.math.BigDecimal("25"));
+        when(fetRepository.getValorSimpleAgregatRaw(any(), any(), any(), any(), argThat(ia -> ia != null && "IND2".equals(ia.getIndicadorCodi())), any())).thenReturn(new java.math.BigDecimal("75"));
 
         InformeWidgetGraficItem result = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
             consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
@@ -2190,6 +2190,194 @@ class ConsultaEstadisticaHelperTest {
         assertThat(result.getDades()).hasSize(2);
         assertThat(result.getDades().get(0)).containsEntry("label", "col1").containsEntry("value", 25.0);
         assertThat(result.getDades().get(1)).containsEntry("label", "col2").containsEntry("value", 75.0);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: PIE_CHART amb VARIS_INDICADORS buit retorna [] i conserva 0.0 real")
+    void getDadesWidgetGrafic_pieChartVarisIndicadorsBuitIZeroReal_retornaBuitOZeroReal() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity ind1 = new IndicadorEntity();
+        ind1.setCodi("IND1");
+        IndicadorTaulaEntity info1 = new IndicadorTaulaEntity();
+        info1.setIndicador(ind1);
+        info1.setAgregacio(TableColumnsEnum.SUM);
+        info1.setTitol("Ind 1");
+
+        IndicadorEntity ind2 = new IndicadorEntity();
+        ind2.setCodi("IND2");
+        IndicadorTaulaEntity info2 = new IndicadorTaulaEntity();
+        info2.setIndicador(ind2);
+        info2.setAgregacio(TableColumnsEnum.SUM);
+        info2.setTitol("Ind 2");
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widget.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widget.setIndicadorsInfo(List.of(info1, info2));
+        dashboardItem.setWidget(widget);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)))
+            .build();
+
+        // Rang buit -> ambdós null -> []
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), any(), any())).thenReturn(null);
+        InformeWidgetGraficItem emptyResult = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(emptyResult.getDades()).isEmpty();
+
+        // Fets reals a 0 -> preserva 0.0
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND1".equals(ia.getIndicadorCodi())), any())).thenReturn("0");
+        when(fetRepository.getValorSimpleAgregatNullable(any(), any(), any(), any(), argThat(ia -> ia != null && "IND2".equals(ia.getIndicadorCodi())), any())).thenReturn(null);
+        InformeWidgetGraficItem zeroResult = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(zeroResult.getDades()).hasSize(1);
+        assertThat(zeroResult.getDades().get(0)).containsEntry("label", "col1").containsEntry("value", 0.0);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: PIE_CHART PERCENTAGE amb fórmula negativa exclou negatius abans del denominador (mai > 100%)")
+    void getDadesWidgetGrafic_pieChartPercentageAmbNegatius_normalitzaSobrePositius() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+
+        IndicadorEntity ind1 = new IndicadorEntity();
+        ind1.setCodi("POS1");
+        IndicadorTaulaEntity info1 = new IndicadorTaulaEntity();
+        info1.setIndicador(ind1);
+        info1.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        info1.setTitol("Pos 1");
+
+        IndicadorEntity ind2 = new IndicadorEntity();
+        ind2.setCodi("NEG_FORMULA");
+        IndicadorTaulaEntity info2 = new IndicadorTaulaEntity();
+        info2.setIndicador(ind2);
+        info2.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        info2.setTitol("Neg");
+
+        EstadisticaGraficWidgetEntity widgetVaris = new EstadisticaGraficWidgetEntity();
+        widgetVaris.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widgetVaris.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widgetVaris.setIndicadorsInfo(List.of(info1, info2));
+        dashboardItem.setWidget(widgetVaris);
+
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)))
+            .build();
+
+        when(fetRepository.getValorSimpleAgregatRaw(any(), any(), any(), any(), argThat(ia -> ia != null && "POS1".equals(ia.getIndicadorCodi())), any())).thenReturn(new java.math.BigDecimal("100"));
+        when(fetRepository.getValorSimpleAgregatRaw(any(), any(), any(), any(), argThat(ia -> ia != null && "NEG_FORMULA".equals(ia.getIndicadorCodi())), any())).thenReturn(new java.math.BigDecimal("-20"));
+
+        InformeWidgetGraficItem resVaris = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(resVaris.getDades()).hasSize(1);
+        assertThat(resVaris.getDades().get(0)).containsEntry("label", "col1").containsEntry("value", 100.0);
+
+        // PIE_CHART + UN_INDICADOR_AMB_DESCOMPOSICIO + PERCENTAGE amb fórmula negativa i grup null
+        DimensioEntity dim = new DimensioEntity();
+        dim.setCodi("dept");
+        dim.setNom("Departament");
+        EstadisticaGraficWidgetEntity widgetDesc = new EstadisticaGraficWidgetEntity();
+        widgetDesc.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widgetDesc.setTipusDades(TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+        widgetDesc.setDescomposicioDimensio(dim);
+        widgetDesc.setIndicadorsInfo(List.of(info1));
+        dashboardItem.setWidget(widgetDesc);
+
+        when(fetRepository.getValorsGraficUnIndicadorAmbDescomposicioRaw(any(), any(), any(), any(),
+                argThat(ia -> ia != null && TableColumnsEnum.SUM.equals(ia.getAgregacio())), eq("dept"), any()))
+            .thenReturn(Arrays.asList(
+                new AbstractMap.SimpleImmutableEntry<>("A", new java.math.BigDecimal("60")),
+                new AbstractMap.SimpleImmutableEntry<>("B", new java.math.BigDecimal("40")),
+                new AbstractMap.SimpleImmutableEntry<>("C", new java.math.BigDecimal("-200")),
+                new AbstractMap.SimpleImmutableEntry<>(null, new java.math.BigDecimal("50"))));
+
+        InformeWidgetGraficItem resDesc = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(resDesc.getDades()).hasSize(2);
+        assertThat(resDesc.getDades().get(0)).containsEntry("label", "A").containsEntry("value", 60.0);
+        assertThat(resDesc.getDades().get(1)).containsEntry("label", "B").containsEntry("value", 40.0);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic: PIE_CHART PERCENTAGE amb valors fraccionaris petits (< 0.005) calcula sobre BigDecimal brut sense col·lapsar a 0%")
+    void getDadesWidgetGrafic_pieChartPercentageValorsPetits_calculaSobreBigDecimalBrut() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)))
+            .build();
+
+        IndicadorEntity ind1 = new IndicadorEntity();
+        ind1.setCodi("S1");
+        IndicadorTaulaEntity info1 = new IndicadorTaulaEntity();
+        info1.setIndicador(ind1);
+        info1.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        info1.setTitol("S1");
+
+        IndicadorEntity ind2 = new IndicadorEntity();
+        ind2.setCodi("S2");
+        IndicadorTaulaEntity info2 = new IndicadorTaulaEntity();
+        info2.setIndicador(ind2);
+        info2.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        info2.setTitol("S2");
+
+        IndicadorEntity ind3 = new IndicadorEntity();
+        ind3.setCodi("S3");
+        IndicadorTaulaEntity info3 = new IndicadorTaulaEntity();
+        info3.setIndicador(ind3);
+        info3.setAgregacio(TableColumnsEnum.PERCENTAGE);
+        info3.setTitol("S3");
+
+        // 1. VARIS_INDICADORS: 0.004, 0.004, 0.004 -> 33.33% cadascun (no 0.00%)
+        EstadisticaGraficWidgetEntity widgetVaris = new EstadisticaGraficWidgetEntity();
+        widgetVaris.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widgetVaris.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widgetVaris.setIndicadorsInfo(List.of(info1, info2, info3));
+        dashboardItem.setWidget(widgetVaris);
+
+        when(fetRepository.getValorSimpleAgregatRaw(any(), any(), any(), any(), any(), any()))
+            .thenReturn(new java.math.BigDecimal("0.004"));
+
+        InformeWidgetGraficItem resVaris = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(resVaris.getDades()).hasSize(3);
+        assertThat(resVaris.getDades().get(0)).containsEntry("label", "col1").containsEntry("value", 33.33);
+        assertThat(resVaris.getDades().get(1)).containsEntry("label", "col2").containsEntry("value", 33.33);
+        assertThat(resVaris.getDades().get(2)).containsEntry("label", "col3").containsEntry("value", 33.33);
+
+        // 2. UN_INDICADOR_AMB_DESCOMPOSICIO: 0.004, 0.004, 0.004 -> 33.33% cadascun
+        DimensioEntity dim = new DimensioEntity();
+        dim.setCodi("dept");
+        dim.setNom("Departament");
+        EstadisticaGraficWidgetEntity widgetDesc = new EstadisticaGraficWidgetEntity();
+        widgetDesc.setTipusGrafic(TipusGraficEnum.PIE_CHART);
+        widgetDesc.setTipusDades(TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+        widgetDesc.setDescomposicioDimensio(dim);
+        widgetDesc.setIndicadorsInfo(List.of(info1));
+        dashboardItem.setWidget(widgetDesc);
+
+        when(fetRepository.getValorsGraficUnIndicadorAmbDescomposicioRaw(any(), any(), any(), any(),
+                argThat(ia -> ia != null && TableColumnsEnum.SUM.equals(ia.getAgregacio())), eq("dept"), any()))
+            .thenReturn(Arrays.asList(
+                new AbstractMap.SimpleImmutableEntry<>("A", new java.math.BigDecimal("0.004")),
+                new AbstractMap.SimpleImmutableEntry<>("B", new java.math.BigDecimal("0.004")),
+                new AbstractMap.SimpleImmutableEntry<>("C", new java.math.BigDecimal("0.004"))));
+
+        InformeWidgetGraficItem resDesc = (InformeWidgetGraficItem) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null);
+        assertThat(resDesc.getDades()).hasSize(3);
+        assertThat(resDesc.getDades().get(0)).containsEntry("label", "A").containsEntry("value", 33.33);
+        assertThat(resDesc.getDades().get(1)).containsEntry("label", "B").containsEntry("value", 33.33);
+        assertThat(resDesc.getDades().get(2)).containsEntry("label", "C").containsEntry("value", 33.33);
     }
 
     @Test
@@ -2247,17 +2435,70 @@ class ConsultaEstadisticaHelperTest {
     }
 
     @Test
-    @DisplayName("filesToSeries: BAR_CHART amb descomposicio null (període buit) manté el període sense sèrie null")
+    @DisplayName("filesToSeries: BAR_CHART amb descomposicio null (període buit) preserva buit per MAX i posa 0.0 per SUM/PERCENTAGE")
     void filesToSeries_barChartDescomposicioNull_mantéPeriodeSenseSerieNull() {
         List<Map<String, String>> files = Arrays.asList(
             filaSerie("agrupacio", "2026/01", "descomposicio", "Web", "ind", "10"),
             filaSerie("agrupacio", "2026/02", "descomposicio", null, "ind", null));
 
-        List<Map<String, Object>> result = invocaFilesToSeries(files, TipusGraficEnum.BAR_CHART, TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+        // Agregació que ignora dies sense dades (MAX): període buit sense clau de sèrie (null al front)
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> resultMax = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "filesToSeries", files, TipusGraficEnum.BAR_CHART,
+            TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO, List.of(TableColumnsEnum.MAX));
 
-        assertThat(result).hasSize(2);
-        assertThat(result.get(0)).containsEntry("agrupacio", "2026/01").containsEntry("Web", 10.0);
-        assertThat(result.get(1)).containsOnlyKeys("agrupacio").containsEntry("agrupacio", "2026/02");
+        assertThat(resultMax).hasSize(2);
+        assertThat(resultMax.get(0)).containsEntry("agrupacio", "2026/01").containsEntry("Web", 10.0);
+        assertThat(resultMax.get(1)).containsOnlyKeys("agrupacio").containsEntry("agrupacio", "2026/02");
+
+        // Agregacions zero-fill (SUM / PERCENTAGE): totes les sèries s'inicialitzen a 0.0 en períodes inactius
+        List<Map<String, String>> multiFiles = Arrays.asList(
+            filaSerie("agrupacio", "2026/01", "descomposicio", "IT", "ind", "20"),
+            filaSerie("agrupacio", "2026/02", "descomposicio", "RRHH", "ind", "15"),
+            filaSerie("agrupacio", "2026/03", "descomposicio", "IT", "ind", "30"),
+            filaSerie("agrupacio", "2026/04", "descomposicio", null, "ind", null));
+
+        for (TableColumnsEnum ag : List.of(TableColumnsEnum.SUM, TableColumnsEnum.PERCENTAGE)) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> resultSum = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+                consultaEstadisticaHelper, "filesToSeries", multiFiles, TipusGraficEnum.LINE_CHART,
+                TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO, List.of(ag));
+
+            assertThat(resultSum).hasSize(4);
+            assertThat(resultSum.get(0)).containsEntry("agrupacio", "2026/01").containsEntry("IT", 20.0).containsEntry("RRHH", 0.0);
+            assertThat(resultSum.get(1)).containsEntry("agrupacio", "2026/02").containsEntry("IT", 0.0).containsEntry("RRHH", 15.0);
+            assertThat(resultSum.get(2)).containsEntry("agrupacio", "2026/03").containsEntry("IT", 30.0).containsEntry("RRHH", 0.0);
+            assertThat(resultSum.get(3)).containsEntry("agrupacio", "2026/04").containsEntry("IT", 0.0).containsEntry("RRHH", 0.0);
+        }
+
+        // Agregació AVERAGE preserva buits (sense 0.0 fals)
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> resultAvg = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "filesToSeries", multiFiles, TipusGraficEnum.LINE_CHART,
+            TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO, List.of(TableColumnsEnum.AVERAGE));
+
+        assertThat(resultAvg).hasSize(4);
+        assertThat(resultAvg.get(0)).containsOnlyKeys("agrupacio", "IT").containsEntry("IT", 20.0);
+        assertThat(resultAvg.get(1)).containsOnlyKeys("agrupacio", "RRHH").containsEntry("RRHH", 15.0);
+        assertThat(resultAvg.get(3)).containsOnlyKeys("agrupacio");
+    }
+
+    @Test
+    @DisplayName("filesToSeries: groupByAndMapToSeries detecta el tipus d'ordenació a partir del primer agrupacio no nul i no propaga sèries de files amb agrupacio nul")
+    void filesToSeries_groupByAndMapToSeriesAmbPrimeraFilaAgrupacioNull_ordenaCorrectamentPerData() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", null, "descomposicio", "Orfe", "ind", "5"),
+            filaSerie("agrupacio", "10/01/2026", "descomposicio", "IT", "ind", "20"),
+            filaSerie("agrupacio", "2/01/2026", "descomposicio", "IT", "ind", "10"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> result = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "filesToSeries", files, TipusGraficEnum.LINE_CHART,
+            TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO, List.of(TableColumnsEnum.SUM));
+
+        assertThat(result).extracting(r -> r.get("agrupacio")).containsExactly("2/01/2026", "10/01/2026");
+        assertThat(result.get(0)).containsOnlyKeys("agrupacio", "IT").containsEntry("IT", 10.0);
+        assertThat(result.get(1)).containsOnlyKeys("agrupacio", "IT").containsEntry("IT", 20.0);
     }
 
     @Test
@@ -2333,5 +2574,124 @@ class ConsultaEstadisticaHelperTest {
         assertThat(result).hasSize(2);
         assertThat(result.get(0)).containsEntry("label", "col1").containsEntry("value", 25.0);
         assertThat(result.get(1)).containsEntry("label", "col2").containsEntry("value", 10.0);
+    }
+
+    @Test
+    @DisplayName("resolveIndicadorInfoPerRol: amb DOS_INDICADORS i [MAXIM, rol=null] resol VALOR a la fila no-MAXIM i retorna null si només hi ha MAXIM")
+    void resolveIndicadorInfoPerRol_dosIndicadorsMaximPrimerIRolNull_noConfonMaximAmbValor() {
+        IndicadorEntity indValor = new IndicadorEntity();
+        indValor.setCodi("IND_VALOR");
+        IndicadorEntity indMaxim = new IndicadorEntity();
+        indMaxim.setCodi("IND_MAXIM");
+
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indMaxim);
+
+        IndicadorTaulaEntity filaValorSenseRol = new IndicadorTaulaEntity();
+        filaValorSenseRol.setRol(null);
+        filaValorSenseRol.setIndicador(indValor);
+
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widget.setIndicadorsInfo(List.of(filaMaxim, filaValorSenseRol));
+
+        IndicadorTaulaEntity resoltValor = ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "resolveIndicadorInfoPerRol", widget, IndicadorRolEnum.VALOR);
+        IndicadorTaulaEntity resoltMaxim = ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "resolveIndicadorInfoPerRol", widget, IndicadorRolEnum.MAXIM);
+
+        assertThat(resoltValor).isSameAs(filaValorSenseRol);
+        assertThat(resoltMaxim).isSameAs(filaMaxim);
+
+        // Si només existeix MAXIM, no ha de caure mai a retornar MAXIM com a VALOR
+        widget.setIndicadorsInfo(List.of(filaMaxim));
+        IndicadorTaulaEntity resoltValorNomesMaxim = ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "resolveIndicadorInfoPerRol", widget, IndicadorRolEnum.VALOR);
+        assertThat(resoltValorNomesMaxim).isNull();
+    }
+
+    @Test
+    @DisplayName("filesToSeries: BAR_CHART agrupat per dimensió descarta files amb agrupacio null")
+    void filesToSeries_barChartAgrupacioNull_descartaFila() {
+        List<Map<String, String>> files = Arrays.asList(
+            filaSerie("agrupacio", null, "IND", null),
+            filaSerie("agrupacio", "RRHH", "IND", "100"));
+
+        List<Map<String, Object>> result = invocaFilesToSeries(
+            files, TipusGraficEnum.BAR_CHART, TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0)).containsEntry("agrupacio", "RRHH").containsEntry("IND", 100.0);
+    }
+
+    @Test
+    @DisplayName("getDadesWidgetGrafic i getDadesWidgetTaula: elements null o indicadorMax sense indicador llancen ReportGenerationException i no NPE")
+    void getDadesWidget_elementsNullOIndicadorMaxNull_llancaReportGenerationException() {
+        DashboardItemEntity dashboardItem = new DashboardItemEntity();
+        dashboardItem.setId(1L);
+        dashboardItem.setEntornId(1L);
+        DadesComunsWidgetConsulta dadesComuns = DadesComunsWidgetConsulta.builder()
+            .entornAppId(1L).entornCodi("DEV")
+            .periodeDates(new PeriodeResolverHelper.PeriodeDates(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)))
+            .build();
+
+        // 1. DOS_INDICADORS amb fila MAXIM present però indicador == null -> ReportGenerationException
+        IndicadorEntity indValor = new IndicadorEntity();
+        indValor.setCodi("IND_VALOR");
+        IndicadorTaulaEntity infoValor = new IndicadorTaulaEntity();
+        infoValor.setRol(IndicadorRolEnum.VALOR);
+        infoValor.setIndicador(indValor);
+        infoValor.setAgregacio(TableColumnsEnum.SUM);
+        IndicadorTaulaEntity infoMaxSenseInd = new IndicadorTaulaEntity();
+        infoMaxSenseInd.setRol(IndicadorRolEnum.MAXIM);
+        infoMaxSenseInd.setIndicador(null);
+        infoMaxSenseInd.setAgregacio(TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity widgetDos = new EstadisticaGraficWidgetEntity();
+        widgetDos.setTipusGrafic(TipusGraficEnum.GAUGE_CHART);
+        widgetDos.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+        widgetDos.setIndicadorsInfo(List.of(infoValor, infoMaxSenseInd));
+        dashboardItem.setWidget(widgetDos);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null))
+            .isInstanceOf(ReportGenerationException.class);
+
+        // 2. VARIS_INDICADORS amb element null dins indicadorsInfo -> ReportGenerationException
+        EstadisticaGraficWidgetEntity widgetVaris = new EstadisticaGraficWidgetEntity();
+        widgetVaris.setTipusGrafic(TipusGraficEnum.BAR_CHART);
+        widgetVaris.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        widgetVaris.setIndicadorsInfo(Arrays.asList(infoValor, null));
+        dashboardItem.setWidget(widgetVaris);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetGrafic", dashboardItem, dadesComuns, null, null))
+            .isInstanceOf(ReportGenerationException.class);
+
+        // 3. TAULA amb element null dins columnes -> ReportGenerationException
+        DimensioEntity dim = new DimensioEntity();
+        dim.setCodi("dept");
+        EstadisticaTaulaWidgetEntity widgetTaula = new EstadisticaTaulaWidgetEntity();
+        widgetTaula.setDimensioAgrupacio(dim);
+        widgetTaula.setColumnes(Arrays.asList(infoValor, null));
+        dashboardItem.setWidget(widgetTaula);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+            consultaEstadisticaHelper, "getDadesWidgetTaula", dashboardItem, dadesComuns, null, null))
+            .isInstanceOf(ReportGenerationException.class);
+    }
+
+    @Test
+    @DisplayName("toDouble i parseNumericValue: descarten NaN, Infinity i -Infinity retornant null")
+    void parseNumericValueIToDouble_valorsNoFinits_retornenNull() {
+        for (String nonFinite : List.of("NaN", "Infinity", "-Infinity", " Infinity ")) {
+            Double d = ReflectionTestUtils.invokeMethod(consultaEstadisticaHelper, "toDouble", nonFinite);
+            Double p = ReflectionTestUtils.invokeMethod(ConsultaEstadisticaHelper.class, "parseNumericValue", nonFinite);
+            assertThat(d).isNull();
+            assertThat(p).isNull();
+        }
+        assertThat((Double) ReflectionTestUtils.invokeMethod(consultaEstadisticaHelper, "toDouble", "42.5")).isEqualTo(42.5);
+        assertThat((Double) ReflectionTestUtils.invokeMethod(ConsultaEstadisticaHelper.class, "parseNumericValue", "42.5")).isEqualTo(42.5);
     }
 }

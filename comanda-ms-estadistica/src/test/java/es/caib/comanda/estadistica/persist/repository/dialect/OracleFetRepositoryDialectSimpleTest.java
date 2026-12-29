@@ -104,13 +104,13 @@ public class OracleFetRepositoryDialectSimpleTest {
                 null,
                 removeConsecutiveSpaces("SELECT SUM(sum_fets_visites_SETMANA) AS total_sum_visites_SETMANA " +
                     "FROM ( " +
-                    "    SELECT t.anualitat, t.setmana, " +
+                    "    SELECT TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.setmana, " +
                     "        SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_SETMANA " +
                     "    FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "    WHERE f.entorn_app_id = :entornAppId " +
                     "    AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') = 'RRHH' " +
-                    "GROUP BY t.anualitat, t.setmana)")
+                    "GROUP BY TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.setmana)")
             ),
             // Test 4: Single dimension with multiple values, FIRST_SEEN aggregation, TRIMESTRE period
             Arguments.of(

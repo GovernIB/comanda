@@ -61,7 +61,7 @@ public class EstadisticaGraficWidgetEntity extends EstadisticaWidgetEntity<Estad
     @Enumerated(EnumType.STRING)
     private GraficValueTypeEnum tipusValors;
 
-    @OneToMany(mappedBy="widget", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy="widget", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("id")
     private List<IndicadorTaulaEntity> indicadorsInfo;
 

@@ -46,12 +46,33 @@ export const getHiddenTipusDadesForGrafic = (tipusGrafic?: string): string[] => 
     return [];
 };
 
-export const getHiddenAgregacioValuesForGrafic = (tipusGrafic?: string, tipusDades?: string): string[] => {
+export const aplicaTempsAgrupacioForGrafic = (
+    tipusGrafic?: string,
+    tipusDades?: string,
+    agruparPerDimensioDescomposicio?: boolean
+): boolean => {
+    if (tipusGrafic === 'GAUGE_CHART' || tipusGrafic === 'PIE_CHART') {
+        return false;
+    }
+    return !(tipusDades === 'UN_INDICADOR_AMB_DESCOMPOSICIO' && agruparPerDimensioDescomposicio === true);
+};
+
+export const getHiddenAgregacioValuesForGrafic = (
+    tipusGrafic?: string,
+    tipusDades?: string,
+    tempsAgrupacio?: string,
+    agruparPerDimensioDescomposicio?: boolean
+): string[] => {
     const hidden = [...AGREGACIONS_DATA];
-    if (tipusGrafic === 'PIE_CHART' || tipusGrafic === 'GAUGE_CHART') {
+    const aplicaTemps = aplicaTempsAgrupacioForGrafic(tipusGrafic, tipusDades, agruparPerDimensioDescomposicio);
+    if (
+        tipusGrafic === 'PIE_CHART'
+        || tipusGrafic === 'GAUGE_CHART'
+        || (aplicaTemps && tempsAgrupacio === 'DIA')
+    ) {
         hidden.push('DIFFERENCE');
     }
-    if (tipusDades === 'DOS_INDICADORS') {
+    if (tipusGrafic === 'GAUGE_CHART' || tipusDades === 'DOS_INDICADORS') {
         hidden.push('PERCENTAGE');
     }
     return hidden;

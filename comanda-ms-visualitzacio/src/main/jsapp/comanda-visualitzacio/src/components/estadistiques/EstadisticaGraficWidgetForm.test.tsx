@@ -385,7 +385,7 @@ describe('EstadisticaGraficWidgetForm', () => {
         );
         expect(screen.getByTestId('columnes-table-indicadorsInfo')).toHaveAttribute(
             'data-hidden-unitat-values',
-            'SETMANA,MES,TRIMESTRE,ANY'
+            ''
         );
         unmount();
 
@@ -401,7 +401,7 @@ describe('EstadisticaGraficWidgetForm', () => {
             apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
         });
 
-        render(<EstadisticaGraficWidgetForm />);
+        const { unmount: unmountGauge } = render(<EstadisticaGraficWidgetForm />);
         expect(screen.getByTestId('field-agregacio')).toHaveAttribute(
             'data-hidden-enum-values',
             'FIRST_SEEN,LAST_SEEN,DIFFERENCE,PERCENTAGE'
@@ -412,10 +412,27 @@ describe('EstadisticaGraficWidgetForm', () => {
         );
         expect(screen.getByTestId('field-unitatAgregacio')).toHaveAttribute(
             'data-hidden-enum-values',
-            'SETMANA,MES,TRIMESTRE,ANY'
+            ''
         );
         expect(screen.getByTestId('field-unitatAgregacioMax')).toHaveAttribute(
             'data-hidden-enum-values',
+            ''
+        );
+        unmountGauge();
+
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'VARIS_INDICADORS',
+                tempsAgrupacio: 'DIA',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('columnes-table-indicadorsInfo')).toHaveAttribute(
+            'data-hidden-unitat-values',
             'SETMANA,MES,TRIMESTRE,ANY'
         );
     });
@@ -462,15 +479,27 @@ describe('EstadisticaGraficWidgetForm', () => {
                 tipusGrafic: 'BAR_CHART',
                 tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
                 agruparPerDimensioDescomposicio: true,
+                descomposicioDimensio: { id: 9, nom: 'Departament' },
                 agregacio: 'SUM',
             },
             apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
         });
 
-        render(<EstadisticaGraficWidgetForm />);
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
         mocks.fieldOnChanges.tipusDades?.('VARIS_INDICADORS');
 
         expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agruparPerDimensioDescomposicio', false);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('descomposicioDimensio', null);
+        unmount();
+
+        // Canviar de BAR_CHART (UN_INDICADOR_AMB_DESCOMPOSICIO) a GAUGE_CHART també neteja descomposicioDimensio
+        mocks.setFieldValueMock.mockClear();
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusGrafic?.('GAUGE_CHART');
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tipusDades', null);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agruparPerDimensioDescomposicio', false);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('descomposicioDimensio', null);
     });
 
     it('EstadisticaGraficWidgetForm_enCanviarDePieAGauge_netejaTipusDadesIAgregacionsIncompatibles', () => {
@@ -489,6 +518,48 @@ describe('EstadisticaGraficWidgetForm', () => {
 
         expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tipusDades', null);
         expect(mocks.setFieldValueMock).toHaveBeenCalledWith('indicadorsInfo', [{ indicador: { id: 1 }, titol: 'A' }]);
+    });
+
+    it('EstadisticaGraficWidgetForm_enCanviarDeBarAGaugeAmbUnIndicadorPercentage_netejaAgregacio', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR',
+                agregacio: 'PERCENTAGE',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusGrafic?.('GAUGE_CHART');
+
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agregacio', null);
+    });
+
+    it('EstadisticaGraficWidgetForm_perGaugeIPie_deshabilitaTempsAgrupacioINoRestringeixUnitatAgregacio', () => {
+        for (const [tipusGrafic, tipusDades] of [
+            ['GAUGE_CHART', 'UN_INDICADOR'],
+            ['PIE_CHART', 'UN_INDICADOR_AMB_DESCOMPOSICIO'],
+        ] as const) {
+            mocks.useFormContextMock.mockReturnValue({
+                data: {
+                    aplicacio: { id: 7 },
+                    tipusGrafic,
+                    tipusDades,
+                    agregacio: 'MAX',
+                    tempsAgrupacio: 'DIA',
+                },
+                apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+            });
+
+            const { unmount } = render(<EstadisticaGraficWidgetForm />);
+
+            expect(screen.getByTestId('field-tempsAgrupacio')).toHaveAttribute('data-disabled', 'true');
+            expect(screen.getByTestId('field-tempsAgrupacio')).toHaveAttribute('data-required', 'false');
+            expect(screen.getByTestId('field-unitatAgregacio')).toHaveAttribute('data-hidden-enum-values', '');
+            unmount();
+        }
     });
 
     it('EstadisticaGraficWidgetForm_enReduirTempsAgrupacio_netejaUnitatsMesGruixudes', () => {
@@ -512,5 +583,211 @@ describe('EstadisticaGraficWidgetForm', () => {
         expect(mocks.setFieldValueMock).toHaveBeenCalledWith('indicadorsInfo', [
             { indicador: { id: 1 }, titol: 'A', agregacio: 'AVERAGE' },
         ]);
+    });
+
+    it('EstadisticaGraficWidgetForm_quanTempsAgrupacioEsDia_amagaINetejaDifference', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR',
+                agregacio: 'DIFFERENCE',
+                tempsAgrupacio: 'DIA',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('field-agregacio')).toHaveAttribute(
+            'data-hidden-enum-values',
+            'FIRST_SEEN,LAST_SEEN,DIFFERENCE'
+        );
+
+        mocks.fieldOnChanges.tempsAgrupacio?.('DIA');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agregacio', null);
+    });
+
+    it('EstadisticaGraficWidgetForm_enCanviarTempsAgrupacioADiaAmbDifferenceIUnitatGruixuda_netejaAmbdosEnUnaSolaCrida', () => {
+        // Regressió: dues crides separades a setFieldValue('indicadorsInfo', ...) sobre la mateixa clausura
+        // sobreescrivien la primera i feien ressuscitar agregacio: 'DIFFERENCE' a la fila 0.
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'VARIS_INDICADORS',
+                tempsAgrupacio: 'ANY',
+                indicadorsInfo: [
+                    { indicador: { id: 1 }, titol: 'Diff', agregacio: 'DIFFERENCE' },
+                    { indicador: { id: 2 }, titol: 'Mitjana', agregacio: 'AVERAGE', unitatAgregacio: 'MES' },
+                    { indicador: { id: 3 }, titol: 'Legacy', agregacio: 'DIFFERENCE', unitatAgregacio: 'MES' },
+                    { indicador: { id: 4 }, titol: 'Vàlida', agregacio: 'AVERAGE', unitatAgregacio: 'DIA' },
+                ],
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.setFieldValueMock.mockClear();
+
+        mocks.fieldOnChanges.tempsAgrupacio?.('DIA');
+
+        const indicadorsCalls = mocks.setFieldValueMock.mock.calls.filter(([field]) => field === 'indicadorsInfo');
+        expect(indicadorsCalls).toHaveLength(1);
+        expect(indicadorsCalls[0][1]).toEqual([
+            { indicador: { id: 1 }, titol: 'Diff' },
+            { indicador: { id: 2 }, titol: 'Mitjana', agregacio: 'AVERAGE' },
+            { indicador: { id: 3 }, titol: 'Legacy' },
+            { indicador: { id: 4 }, titol: 'Vàlida', agregacio: 'AVERAGE', unitatAgregacio: 'DIA' },
+        ]);
+    });
+
+    it('EstadisticaGraficWidgetForm_enSortirDeDosIndicadors_netejaTipusValorsResidual', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'GAUGE_CHART',
+                tipusDades: 'DOS_INDICADORS',
+                tipusValors: 'PERCENTAGE',
+                agregacio: 'SUM',
+                agregacioMax: 'SUM',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusDades?.('UN_INDICADOR');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tipusValors', null);
+        unmount();
+
+        mocks.setFieldValueMock.mockClear();
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusGrafic?.('BAR_CHART');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tipusDades', null);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('tipusValors', null);
+    });
+
+    it('EstadisticaGraficWidgetForm_quanAplicaTempsPassaAFalsACert_netejaUnitatsGruixudes', () => {
+        // 1. De GAUGE_CHART (sense tempsAgrupacio efectiu, però amb tempsAgrupacio='DIA' legacy) a BAR_CHART
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'GAUGE_CHART',
+                tipusDades: 'UN_INDICADOR',
+                tempsAgrupacio: 'DIA',
+                agregacio: 'MAX',
+                unitatAgregacio: 'MES',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusGrafic?.('BAR_CHART');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('unitatAgregacio', null);
+        unmount();
+
+        // 2. De UN_INDICADOR_AMB_DESCOMPOSICIO (agrupar=true + tempsAgrupacio='DIA' legacy) a VARIS_INDICADORS
+        mocks.setFieldValueMock.mockClear();
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agruparPerDimensioDescomposicio: true,
+                tempsAgrupacio: 'DIA',
+                indicadorsInfo: [{ indicador: { id: 1 }, titol: 'A', agregacio: 'AVERAGE', unitatAgregacio: 'MES' }],
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.tipusDades?.('VARIS_INDICADORS');
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agruparPerDimensioDescomposicio', false);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('indicadorsInfo', [
+            { indicador: { id: 1 }, titol: 'A', agregacio: 'AVERAGE' },
+        ]);
+    });
+
+    it('EstadisticaGraficWidgetForm_enDesmarcarAgruparPerDimensio_netejaDifferenceIUnitatGruixuda', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agruparPerDimensioDescomposicio: true,
+                tempsAgrupacio: 'DIA',
+                agregacio: 'DIFFERENCE',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.agruparPerDimensioDescomposicio?.(false);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('agregacio', null);
+        unmount();
+
+        mocks.setFieldValueMock.mockClear();
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'BAR_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agruparPerDimensioDescomposicio: true,
+                tempsAgrupacio: 'DIA',
+                agregacio: 'AVERAGE',
+                unitatAgregacio: 'MES',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        mocks.fieldOnChanges.agruparPerDimensioDescomposicio?.(false);
+        expect(mocks.setFieldValueMock).toHaveBeenCalledWith('unitatAgregacio', null);
+    });
+
+    it('EstadisticaGraficWidgetForm_deshabilitaAgruparEnPieIAmagaGaugeMinEnDosIndicadorsPercentatge', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'PIE_CHART',
+                tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+                agregacio: 'SUM',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount } = render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('field-agruparPerDimensioDescomposicio')).toHaveAttribute('data-disabled', 'true');
+        unmount();
+
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'GAUGE_CHART',
+                tipusDades: 'DOS_INDICADORS',
+                tipusValors: 'PERCENTAGE',
+                agregacio: 'SUM',
+                agregacioMax: 'SUM',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        const { unmount: unmountPct } = render(<EstadisticaGraficWidgetForm />);
+        expect(screen.queryByTestId('field-gaugeMin')).not.toBeInTheDocument();
+        unmountPct();
+
+        mocks.useFormContextMock.mockReturnValue({
+            data: {
+                aplicacio: { id: 7 },
+                tipusGrafic: 'GAUGE_CHART',
+                tipusDades: 'DOS_INDICADORS',
+                tipusValors: 'NUMERIC',
+                agregacio: 'SUM',
+                agregacioMax: 'SUM',
+            },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+        });
+
+        render(<EstadisticaGraficWidgetForm />);
+        expect(screen.getByTestId('field-gaugeMin')).toBeInTheDocument();
     });
 });

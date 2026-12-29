@@ -100,6 +100,25 @@ class EstadisticaGraficWidgetServiceImplTest {
     }
 
     @Test
+    @DisplayName("beforeCreateSave: neteja tipusValors residual fora de DOS_INDICADORS i el preserva en DOS_INDICADORS")
+    void beforeCreateSave_sanejaTipusValorsSegonsTipusDades() throws ResourceNotCreatedException {
+        EstadisticaGraficWidgetEntity unInd = new EstadisticaGraficWidgetEntity();
+        unInd.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        unInd.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+        EstadisticaGraficWidgetEntity dosInd = new EstadisticaGraficWidgetEntity();
+        dosInd.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        dosInd.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+        EstadisticaGraficWidget resource = new EstadisticaGraficWidget();
+        when(atributsVisualsHelper.getAtributsVisualsJson(any())).thenReturn("{}");
+
+        estadisticaGraficWidgetService.beforeCreateSave(unInd, resource, null);
+        estadisticaGraficWidgetService.beforeCreateSave(dosInd, resource, null);
+
+        assertThat(unInd.getTipusValors()).isNull();
+        assertThat(dosInd.getTipusValors()).isEqualTo(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+    }
+
+    @Test
     @DisplayName("beforeCreateSave: llança ResourceNotCreatedException quan falla la conversió JSON")
     void beforeCreateSave_quanFallaConversio_llancaExcepcioCreacio() {
         // Arrange
@@ -137,6 +156,28 @@ class EstadisticaGraficWidgetServiceImplTest {
         // Assert
         assertThat(entity.getAtributsVisualsJson()).isEqualTo("{\"test\":\"value\"}");
         verify(atributsVisualsHelper, times(1)).getAtributsVisualsJson(atributs);
+    }
+
+    @Test
+    @DisplayName("beforeUpdateSave: neteja tipusValors, descomposicioDimensio, agruparPerDimensio i tempsAgrupacio residuals")
+    void beforeUpdateSave_quanNoEsDosIndicadors_netejaTipusValors() {
+        EstadisticaGraficWidgetEntity entity = new EstadisticaGraficWidgetEntity();
+        entity.setId(1L);
+        entity.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        entity.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        entity.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+        entity.setDescomposicioDimensio(new es.caib.comanda.estadistica.persist.entity.estadistiques.DimensioEntity());
+        entity.setAgruparPerDimensioDescomposicio(true);
+        entity.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        EstadisticaGraficWidget resource = new EstadisticaGraficWidget();
+        when(atributsVisualsHelper.getAtributsVisualsJson(any())).thenReturn("{}");
+
+        estadisticaGraficWidgetService.beforeUpdateSave(entity, resource, null);
+
+        assertThat(entity.getTipusValors()).isNull();
+        assertThat(entity.getDescomposicioDimensio()).isNull();
+        assertThat(entity.getAgruparPerDimensioDescomposicio()).isNull();
+        assertThat(entity.getTempsAgrupacio()).isNull();
     }
 
     @Test

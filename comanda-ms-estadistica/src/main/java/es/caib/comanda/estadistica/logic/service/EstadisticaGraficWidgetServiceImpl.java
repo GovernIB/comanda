@@ -83,6 +83,7 @@ public class EstadisticaGraficWidgetServiceImpl extends BaseMutableResourceServi
 
     @Override
     protected void beforeCreateSave(EstadisticaGraficWidgetEntity entity, EstadisticaGraficWidget resource, Map<String, AnswerRequiredException.AnswerValue> answers) throws ResourceNotCreatedException {
+        sanitizeUnusedFields(entity);
         try {
             String atributsVisualsJson = atributsVisualsHelper.getAtributsVisualsJson(resource.getAtributsVisuals());
             entity.setAtributsVisualsJson(atributsVisualsJson);
@@ -95,12 +96,31 @@ public class EstadisticaGraficWidgetServiceImpl extends BaseMutableResourceServi
 
     @Override
     protected void beforeUpdateSave(EstadisticaGraficWidgetEntity entity, EstadisticaGraficWidget resource, Map<String, AnswerRequiredException.AnswerValue> answers) {
+        sanitizeUnusedFields(entity);
         try {
             String atributsVisualsJson = atributsVisualsHelper.getAtributsVisualsJson(resource.getAtributsVisuals());
             entity.setAtributsVisualsJson(atributsVisualsJson);
         } catch (Exception e) {
             log.error("Error convertint atributs visuals a JSON", e);
             throw new ResourceNotUpdatedException(resource.getClass(), String.valueOf(entity.getId()), "Error convertint atributs visuals a JSON");
+        }
+    }
+
+    private void sanitizeUnusedFields(EstadisticaGraficWidgetEntity entity) {
+        if (entity == null || entity.getTipusDades() == null) {
+            return;
+        }
+        if (!es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS.equals(entity.getTipusDades())) {
+            entity.setTipusValors(null);
+        }
+        if (!es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO.equals(entity.getTipusDades())) {
+            entity.setDescomposicioDimensio(null);
+            entity.setAgruparPerDimensioDescomposicio(null);
+        }
+        if (entity.getTipusGrafic() != null
+                && !es.caib.comanda.estadistica.back.validation.ValidGraficWidgetValidator.aplicaTempsAgrupacio(
+                        entity.getTipusGrafic(), entity.getTipusDades(), entity.getAgruparPerDimensioDescomposicio())) {
+            entity.setTempsAgrupacio(null);
         }
     }
 

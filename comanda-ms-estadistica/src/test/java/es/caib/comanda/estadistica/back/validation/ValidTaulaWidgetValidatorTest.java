@@ -246,4 +246,21 @@ public class ValidTaulaWidgetValidatorTest {
         widget.setLimitResultats(10);
         assertTrue(validator.isValid(widget, context));
     }
+
+    @Test
+    void testInvalidColumnesAmbElementNull_noLlancaNpe() {
+        EstadisticaTaulaWidget widget = newWidget();
+        widget.setColumnes(Arrays.asList(null, newColumna(1L, "Visites", TableColumnsEnum.SUM)));
+
+        assertFalse(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidDimensioAgrupacioAmbIdNull() {
+        EstadisticaTaulaWidget widget = new EstadisticaTaulaWidget();
+        widget.setDimensioAgrupacio(new es.caib.comanda.ms.logic.intf.model.ResourceReference<>());
+        widget.setColumnes(Arrays.asList(newColumna(1L, "Visites", TableColumnsEnum.SUM)));
+
+        assertFalse(validator.isValid(widget, context));
+    }
 }

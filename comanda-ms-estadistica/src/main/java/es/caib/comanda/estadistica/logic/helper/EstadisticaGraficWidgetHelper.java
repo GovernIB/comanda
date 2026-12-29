@@ -35,10 +35,11 @@ public class EstadisticaGraficWidgetHelper {
     public void upsertColumnes(EstadisticaGraficWidgetEntity entity, EstadisticaGraficWidget resource) {
 
         if (TipusGraficDataEnum.VARIS_INDICADORS.equals(entity.getTipusDades())) {
-            // Eliminar indicadors existents
+            // Eliminar indicadors existents i sincronitzar amb BD abans de crear els nous
             if (entity.getIndicadorsInfo() != null && !entity.getIndicadorsInfo().isEmpty()) {
                 indicadorTaulaRepository.deleteAll(new ArrayList<>(entity.getIndicadorsInfo()));
                 replaceIndicadorsInfo(entity, new ArrayList<>());
+                indicadorTaulaRepository.flush();
             }
 
             if (resource.getIndicadorsInfo() == null) {
@@ -47,7 +48,7 @@ public class EstadisticaGraficWidgetHelper {
 
             // Crear indicadors noves
             var indicadors = resource.getIndicadorsInfo().stream()
-                    .filter(columnaResource -> columnaResource.getIndicador() != null && columnaResource.getIndicador().getId() != null)
+                    .filter(columnaResource -> columnaResource != null && columnaResource.getIndicador() != null && columnaResource.getIndicador().getId() != null)
                     .map(columnaResource -> {
                         var columna = new IndicadorTaulaEntity();
                         columna.setWidget(entity);
@@ -60,15 +61,9 @@ public class EstadisticaGraficWidgetHelper {
                     }).collect(Collectors.toList());
             indicadorTaulaRepository.saveAll(indicadors);
             replaceIndicadorsInfo(entity, indicadors);
+            indicadorTaulaRepository.flush();
         } else {
-            IndicadorTaulaEntity indicadorTaulaEntity = findIndicadorTaulaByRol(entity, IndicadorRolEnum.VALOR);
-            if (indicadorTaulaEntity == null) {
-                // Compatibilitat amb UN_INDICADOR/UN_INDICADOR_AMB_DESCOMPOSICIO, que no usen 'rol':
-                // la fila de valor és senzillament la primera (única) fila de la llista.
-                indicadorTaulaEntity = entity.getIndicadorsInfo() == null || entity.getIndicadorsInfo().isEmpty()
-                        ? null
-                        : entity.getIndicadorsInfo().get(0);
-            }
+            IndicadorTaulaEntity indicadorTaulaEntity = findIndicadorValor(entity);
             if (indicadorTaulaEntity == null) {
                 indicadorTaulaEntity = new IndicadorTaulaEntity();
                 indicadorTaulaEntity.setWidget(entity);
@@ -106,12 +101,13 @@ public class EstadisticaGraficWidgetHelper {
                 }
             }
             replaceIndicadorsInfo(entity, novaLlista);
+            indicadorTaulaRepository.flush();
         }
     }
 
     /**
-     * Mutació in-place de la col·lecció {@code indicadorsInfo} per compatibilitat amb {@code orphanRemoval = true}
-     * de JPA/Hibernate (evita reemplaçar la referència del PersistentBag).
+     * Mutació in-place de la col·lecció {@code indicadorsInfo} per mantenir la referència del {@code PersistentBag}
+     * gestionat per JPA/Hibernate.
      */
     private void replaceIndicadorsInfo(EstadisticaGraficWidgetEntity entity, List<IndicadorTaulaEntity> novaLlista) {
         List<IndicadorTaulaEntity> current = entity.getIndicadorsInfo();
@@ -153,7 +149,29 @@ public class EstadisticaGraficWidgetHelper {
             return null;
         }
         return entity.getIndicadorsInfo().stream()
+                .filter(Objects::nonNull)
                 .filter(ind -> rol.equals(ind.getRol()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Resol la fila d'indicador de valor: cerca primer {@code rol == VALOR} i, com a fallback
+     * (compatibilitat amb UN_INDICADOR/UN_INDICADOR_AMB_DESCOMPOSICIO o widgets DOS_INDICADORS
+     * sense rol explícit a la fila de valor), retorna la primera fila no nul·la que no tingui rol
+     * {@code MAXIM}, o {@code null} si no n'hi ha cap.
+     */
+    private IndicadorTaulaEntity findIndicadorValor(EstadisticaGraficWidgetEntity entity) {
+        IndicadorTaulaEntity byRol = findIndicadorTaulaByRol(entity, IndicadorRolEnum.VALOR);
+        if (byRol != null) {
+            return byRol;
+        }
+        if (entity.getIndicadorsInfo() == null) {
+            return null;
+        }
+        return entity.getIndicadorsInfo().stream()
+                .filter(Objects::nonNull)
+                .filter(ind -> !IndicadorRolEnum.MAXIM.equals(ind.getRol()))
                 .findFirst()
                 .orElse(null);
     }
@@ -176,10 +194,7 @@ public class EstadisticaGraficWidgetHelper {
                     }).collect(Collectors.toList());
             resource.setIndicadorsInfo(indicadorsResource);
         } else {
-            IndicadorTaulaEntity indicadorTaula = findIndicadorTaulaByRol(entity, IndicadorRolEnum.VALOR);
-            if (indicadorTaula == null && entity.getIndicadorsInfo() != null && !entity.getIndicadorsInfo().isEmpty()) {
-                indicadorTaula = entity.getIndicadorsInfo().get(0);
-            }
+            IndicadorTaulaEntity indicadorTaula = findIndicadorValor(entity);
             if (indicadorTaula != null) {
                 IndicadorEntity indicador = indicadorTaula.getIndicador();
                 resource.setIndicador(ResourceReference.toResourceReference(indicador.getId(), indicador.getCodiNomDescription()));

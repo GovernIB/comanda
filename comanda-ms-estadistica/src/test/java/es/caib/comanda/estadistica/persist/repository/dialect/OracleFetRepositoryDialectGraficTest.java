@@ -62,9 +62,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "FROM ( " +
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
@@ -87,18 +87,18 @@ public class OracleFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(mes, 2, '0') AS agrupacio, " +
                     "AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, agg.sum_fets_visites_SETMANA AS sum_fets_visites_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana FROM (" +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana " +
-                    ") agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana" +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana " +
+                    ") agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana" +
                     ") " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio")
@@ -116,9 +116,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "FROM ( " +
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
@@ -142,13 +142,13 @@ public class OracleFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat AS agrupacio, " +
                     "MIN(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS first_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId " +
                     "AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
                     "GROUP BY anualitat " +
                     "ORDER BY agrupacio")
             ),
@@ -166,14 +166,14 @@ public class OracleFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(mes, 2, '0') AS agrupacio, " +
                     "MAX(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS last_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId " +
                     "AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"area\"') = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio")
             ),
@@ -190,9 +190,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "FROM ( " +
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, COALESCE(agg.sum_fets_sessions_MES, 0) AS sum_fets_sessions_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_MES " +
@@ -249,9 +249,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, descomposicio, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') AS descomposicio, " +
@@ -273,25 +273,22 @@ public class OracleFetRepositoryDialectGraficTest {
                 "departament",
                 PeriodeUnitat.MES,
                 null,
-                removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(mes, 2, '0') AS agrupacio, descomposicio, " +
-                    "AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
-                    "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, descomposicio, " +
-                    "COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                removeConsecutiveSpaces("SELECT periodes.anualitat || '/' || LPAD(periodes.mes, 2, '0') AS agrupacio, res.descomposicio AS descomposicio, " +
+                    "res.average_result_visites_SETMANA AS average_result_visites_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT anualitat, trimestre, mes, descomposicio, AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
+                    "FROM ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"departament\"') AS descomposicio, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, JSON_VALUE(f.dimensions_json, '$.\"departament\"') " +
-                    ") agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana" +
-                    ") " +
-                    "GROUP BY anualitat, trimestre, mes, descomposicio " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, JSON_VALUE(f.dimensions_json, '$.\"departament\"') " +
+                    ") agg GROUP BY anualitat, trimestre, mes, descomposicio ) res " +
+                    "ON periodes.anualitat = res.anualitat AND periodes.trimestre = res.trimestre AND periodes.mes = res.mes " +
                     "ORDER BY agrupacio, descomposicio")
             ),
 
@@ -309,9 +306,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, descomposicio, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"area\"') AS descomposicio, " +
@@ -337,13 +334,13 @@ public class OracleFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat AS agrupacio, descomposicio, " +
                     "MIN(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS first_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"usuari\"') AS descomposicio, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, JSON_VALUE(f.dimensions_json, '$.\"usuari\"') " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data, JSON_VALUE(f.dimensions_json, '$.\"usuari\"') " +
                     ") " +
                     "GROUP BY anualitat, descomposicio " +
                     "ORDER BY agrupacio, descomposicio")
@@ -363,14 +360,14 @@ public class OracleFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(mes, 2, '0') AS agrupacio, descomposicio, " +
                     "MAX(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS last_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') AS descomposicio, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"area\"') = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data, JSON_VALUE(f.dimensions_json, '$.\"aplicacio\"') " +
                     ") " +
                     "GROUP BY anualitat, trimestre, mes, descomposicio " +
                     "ORDER BY agrupacio, descomposicio")
@@ -390,9 +387,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, descomposicio, " +
                     "COALESCE(agg.sum_fets_sessions_MES, 0) AS sum_fets_sessions_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "JSON_VALUE(f.dimensions_json, '$.\"departament\"') AS descomposicio, " +
@@ -577,9 +574,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
@@ -605,21 +602,21 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SUM(sum_fets_visites_SETMANA) AS total_sum_visites_SETMANA, " +
                     "AVG(sum_fets_sessions_SETMANA) AS average_result_sessions_SETMANA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, " +
                     "COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA, " +
-                    "COALESCE(agg.sum_fets_sessions_SETMANA, 0) AS sum_fets_sessions_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "agg.sum_fets_sessions_SETMANA AS sum_fets_sessions_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana FROM (" +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_SETMANA, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana ) " +
+                    "agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio")
             ),
@@ -644,9 +641,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "FROM ( SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
@@ -660,12 +657,12 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT anualitat || '/' || trimestre AS agrupacio, " +
                     "CAST(NULL AS NUMBER) AS total_sum_visites_MES, " +
                     "MIN(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS first_seen_sessions_DIA " +
-                    "FROM ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "FROM ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') = 'RRHH' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
                     "GROUP BY anualitat, trimestre) " +
                     "GROUP BY agrupacio ORDER BY agrupacio")
             ),
@@ -690,9 +687,9 @@ public class OracleFetRepositoryDialectGraficTest {
                     "FROM ( SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_MES " +
@@ -706,12 +703,12 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SELECT anualitat AS agrupacio, " +
                     "CAST(NULL AS NUMBER) AS total_sum_visites_MES, " +
                     "MAX(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS last_seen_sessions_DIA " +
-                    "FROM ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "FROM ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia, t.data) " +
                     "GROUP BY anualitat) " +
                     "GROUP BY agrupacio ORDER BY agrupacio")
             ),
@@ -733,23 +730,23 @@ public class OracleFetRepositoryDialectGraficTest {
                     "SUM(sum_fets_visites_DIA) AS total_sum_visites_DIA, " +
                     "SUM(sum_fets_sessions_DIA) AS total_sum_sessions_DIA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, periodes.dia, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, periodes.dia, " +
                     "COALESCE(agg.sum_fets_visites_DIA, 0) AS sum_fets_visites_DIA, " +
                     "COALESCE(agg.sum_fets_sessions_DIA, 0) AS sum_fets_sessions_DIA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana, dia FROM (" +
-                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana, dia FROM (" +
+                    "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
                     "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+                    "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
                     ") cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, " +
+                    "LEFT JOIN ( SELECT t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"visites\"' RETURNING NUMBER)) AS sum_fets_visites_DIA, " +
                     "SUM(JSON_VALUE(f.indicadors_json, '$.\"sessions\"' RETURNING NUMBER)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"departament\"') IN ('RRHH','IT') " +
                     "AND JSON_VALUE(f.dimensions_json, '$.\"area\"') = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana AND periodes.dia = agg.dia) " +
+                    "GROUP BY t.anualitat, TO_NUMBER(TO_CHAR(t.data, 'IYYY')), t.trimestre, t.mes, t.setmana, t.dia ) " +
+                    "agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana AND periodes.dia = agg.dia) " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio")
             )

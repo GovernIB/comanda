@@ -30,6 +30,7 @@ public class ValidSimpleWidgetValidator extends ValidWidgetValidator implements 
         context.disableDefaultConstraintViolation();
 
         isValid = validatePeriode(widget, context) && isValid;
+        isValid = validateField(widget.getIndicador() != null && widget.getIndicador().getId() != null, context, "indicador", MSG_CAMP_OBLIGATORI) && isValid;
         isValid = validateField(!TableColumnsEnum.PERCENTAGE.equals(widget.getTipusIndicador()), context, "tipusIndicador", MSG_PERCENTATGE_NO_PERMES) && isValid;
         isValid = validateField(!TableColumnsEnum.AVERAGE.equals(widget.getTipusIndicador()) || widget.getPeriodeIndicador() != null, context, "periodeIndicador", MSG_CAMP_OBLIGATORI) && isValid;
 

@@ -39,6 +39,9 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -58,6 +61,8 @@ import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WID
 @Component
 @RequiredArgsConstructor
 public class ConsultaEstadisticaHelper {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private static final int CODI_IN_QUERY_BATCH_SIZE = 900;
 
@@ -123,9 +128,16 @@ public class ConsultaEstadisticaHelper {
             return widget.getIndicadorsInfo().get(0);
         }
         return widget.getIndicadorsInfo().stream()
+            .filter(Objects::nonNull)
             .filter(ind -> rol.equals(ind.getRol()))
             .findFirst()
-            .orElse(rol == IndicadorRolEnum.VALOR ? widget.getIndicadorsInfo().get(0) : null);
+            .orElseGet(() -> rol == IndicadorRolEnum.VALOR
+                ? widget.getIndicadorsInfo().stream()
+                    .filter(Objects::nonNull)
+                    .filter(ind -> !IndicadorRolEnum.MAXIM.equals(ind.getRol()))
+                    .findFirst()
+                    .orElse(null)
+                : null);
     }
 
 
@@ -365,14 +377,34 @@ public class ConsultaEstadisticaHelper {
                 if (agruparPerDimensioDescomposicio) {
                     labels.add(Map.of("id", "agrupacio", "label", StringUtils.defaultString(descomposicioDimensio.getNom())));
                     labels.add(Map.of("id", indicadorAgregacio.getIndicadorCodi(), "label", StringUtils.defaultString(indicadorInfo.getTitol())));
-                    files = fetRepository.getValorsGraficUnIndicadorAmbDescomposicio(
-                        dadesComunsConsulta.getEntornAppId(),
-                        dadesComunsConsulta.getPeriodeDates().getStart(),
-                        dadesComunsConsulta.getPeriodeDates().getEnd(),
-                        dimensionsFiltre,
-                        indicadorAgregacio,
-                        descomposicioDimensio.getCodi(),
-                        seguretat);
+                    boolean esPiePercentage = TipusGraficEnum.PIE_CHART.equals(widget.getTipusGrafic())
+                        && TableColumnsEnum.PERCENTAGE.equals(indicadorAgregacio.getAgregacio());
+                    if (esPiePercentage) {
+                        IndicadorAgregacio queryIndicador = IndicadorAgregacio.builder()
+                            .indicadorCodi(indicadorAgregacio.getIndicadorCodi())
+                            .agregacio(TableColumnsEnum.SUM)
+                            .unitatAgregacio(indicadorAgregacio.getUnitatAgregacio())
+                            .termesFormula(indicadorAgregacio.getTermesFormula())
+                            .build();
+                        List<Map.Entry<String, BigDecimal>> rawFiles = fetRepository.getValorsGraficUnIndicadorAmbDescomposicioRaw(
+                            dadesComunsConsulta.getEntornAppId(),
+                            dadesComunsConsulta.getPeriodeDates().getStart(),
+                            dadesComunsConsulta.getPeriodeDates().getEnd(),
+                            dimensionsFiltre,
+                            queryIndicador,
+                            descomposicioDimensio.getCodi(),
+                            seguretat);
+                        files = normalizePiePercentages(rawFiles, "agrupacio", indicadorAgregacio.getIndicadorCodi());
+                    } else {
+                        files = fetRepository.getValorsGraficUnIndicadorAmbDescomposicio(
+                            dadesComunsConsulta.getEntornAppId(),
+                            dadesComunsConsulta.getPeriodeDates().getStart(),
+                            dadesComunsConsulta.getPeriodeDates().getEnd(),
+                            dimensionsFiltre,
+                            indicadorAgregacio,
+                            descomposicioDimensio.getCodi(),
+                            seguretat);
+                    }
                     // files: [{'agrupacio': '', 'indicadorAgregacio.getIndicadorCodi()': ''}]
 
                 } else {
@@ -394,7 +426,7 @@ public class ConsultaEstadisticaHelper {
 
             } else if (DOS_INDICADORS.equals(widget.getTipusDades())) {
                 IndicadorTaulaEntity indicadorMaxInfo = resolveIndicadorInfoPerRol(widget, IndicadorRolEnum.MAXIM);
-                IndicadorAgregacio indicadorMaxAgregacio = indicadorMaxInfo != null ?
+                IndicadorAgregacio indicadorMaxAgregacio = (indicadorMaxInfo != null && indicadorMaxInfo.getIndicador() != null) ?
                     IndicadorAgregacio.builder()
                         .indicadorCodi(indicadorMaxInfo.getIndicador().getCodi())
                         .agregacio(indicadorMaxInfo.getAgregacio())
@@ -436,7 +468,7 @@ public class ConsultaEstadisticaHelper {
                 // files: [{'agrupacio': '', 'col1': '<valor>', 'col2': '<màxim>'}]
             }
         } else if (VARIS_INDICADORS.equals(widget.getTipusDades())) {
-            if (widget.getIndicadorsInfo() == null || widget.getIndicadorsInfo().isEmpty() || widget.getIndicadorsInfo().stream().anyMatch(c -> c.getIndicador() == null)) {
+            if (widget.getIndicadorsInfo() == null || widget.getIndicadorsInfo().isEmpty() || widget.getIndicadorsInfo().stream().anyMatch(c -> c == null || c.getIndicador() == null)) {
                 throw new ReportGenerationException(DashboardItem.class, dashboardItem.getId(), null, es.caib.comanda.ms.logic.intf.util.I18nUtil.getInstance().getI18nMessage("es.caib.comanda.estadistica.logic.helper.ConsultaEstadisticaHelper.widgetGraficSenseIndicador"));
             }
             List<IndicadorAgregacio> indicadorsAgregacio = widget.getIndicadorsInfo().stream()
@@ -572,37 +604,85 @@ public class ConsultaEstadisticaHelper {
         fila.put("agrupacio", "Total");
         boolean totsPercentatge = indicadorsAgregacio.stream()
             .allMatch(ind -> TableColumnsEnum.PERCENTAGE.equals(ind.getAgregacio()));
-        List<Double> rawValues = new ArrayList<>(indicadorsAgregacio.size());
-        for (int i = 0; i < indicadorsAgregacio.size(); i++) {
-            String valor = fetRepository.getValorSimpleAgregat(
-                entornAppId,
-                periodeDates.start,
-                periodeDates.end,
-                dimensionsFiltre,
-                indicadorsAgregacio.get(i),
-                seguretat);
-            if (totsPercentatge) {
-                rawValues.add(toDouble(valor));
-            } else {
+        if (totsPercentatge) {
+            List<BigDecimal> rawValues = new ArrayList<>(indicadorsAgregacio.size());
+            for (IndicadorAgregacio ind : indicadorsAgregacio) {
+                rawValues.add(fetRepository.getValorSimpleAgregatRaw(
+                    entornAppId,
+                    periodeDates.start,
+                    periodeDates.end,
+                    dimensionsFiltre,
+                    ind,
+                    seguretat));
+            }
+            // Excloem els valors negatius (p. ex. fórmules) abans de sumar el denominador perquè un gràfic
+            // circular només mostra porcions >= 0 i les porcions visibles han de sumar exactament 100%.
+            BigDecimal total = rawValues.stream()
+                .filter(v -> v != null && v.compareTo(BigDecimal.ZERO) > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+            boolean totalEsZero = total.compareTo(BigDecimal.ZERO) == 0;
+            for (int i = 0; i < rawValues.size(); i++) {
+                BigDecimal v = rawValues.get(i);
+                if (v == null || v.compareTo(BigDecimal.ZERO) < 0) {
+                    fila.put("col" + (i + 1), null);
+                } else {
+                    BigDecimal pct = totalEsZero
+                        ? BigDecimal.ZERO
+                        : v.multiply(HUNDRED).divide(total, MathContext.DECIMAL128);
+                    fila.put("col" + (i + 1), pct.setScale(2, RoundingMode.HALF_UP).toPlainString());
+                }
+            }
+        } else {
+            for (int i = 0; i < indicadorsAgregacio.size(); i++) {
+                String valor = fetRepository.getValorSimpleAgregatNullable(
+                    entornAppId,
+                    periodeDates.start,
+                    periodeDates.end,
+                    dimensionsFiltre,
+                    indicadorsAgregacio.get(i),
+                    seguretat);
                 fila.put("col" + (i + 1), valor);
             }
         }
-        if (totsPercentatge) {
-            double total = rawValues.stream()
-                .filter(Objects::nonNull)
-                .mapToDouble(Double::doubleValue)
-                .sum();
-            for (int i = 0; i < rawValues.size(); i++) {
-                Double v = rawValues.get(i);
-                if (v == null) {
-                    fila.put("col" + (i + 1), null);
-                } else {
-                    double pct = isZero(total) ? 0.0 : (v / total) * 100.0;
-                    fila.put("col" + (i + 1), String.format(Locale.ENGLISH, "%.2f", pct));
-                }
-            }
-        }
         return Collections.singletonList(fila);
+    }
+
+    /**
+     * Normalitza els valors bruts ({@link BigDecimal}, sense arrodonir prèviament) d'un {@code PIE_CHART} amb
+     * {@code PERCENTAGE} excloent grups de dimensió nuls i valors negatius (p. ex. fórmules) abans de calcular
+     * el denominador, evitant porcions > 100%, signes invertits o col·lapse a 0 en valors fraccionaris petits.
+     */
+    private List<Map<String, String>> normalizePiePercentages(List<Map.Entry<String, BigDecimal>> rawFiles,
+                                                              String agrupacioKey,
+                                                              String valueKey) {
+        if (rawFiles == null || rawFiles.isEmpty()) {
+            return new ArrayList<>();
+        }
+        BigDecimal total = rawFiles.stream()
+            .filter(entry -> entry != null && entry.getKey() != null)
+            .map(Map.Entry::getValue)
+            .filter(v -> v != null && v.compareTo(BigDecimal.ZERO) > 0)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean totalEsZero = total.compareTo(BigDecimal.ZERO) == 0;
+        List<Map<String, String>> normalized = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> entry : rawFiles) {
+            if (entry == null) {
+                continue;
+            }
+            String agrupacio = entry.getKey();
+            BigDecimal v = entry.getValue();
+            if (agrupacio == null || v == null || v.compareTo(BigDecimal.ZERO) < 0) {
+                continue;
+            }
+            Map<String, String> row = new LinkedHashMap<>();
+            row.put(agrupacioKey, agrupacio);
+            BigDecimal pct = totalEsZero
+                ? BigDecimal.ZERO
+                : v.multiply(HUNDRED).divide(total, MathContext.DECIMAL128);
+            row.put(valueKey, pct.setScale(2, RoundingMode.HALF_UP).toPlainString());
+            normalized.add(row);
+        }
+        return normalized;
     }
 
     private List<Map<String, Object>> filesToSeries(List<Map<String, String>> files,
@@ -666,7 +746,7 @@ public class ConsultaEstadisticaHelper {
 
                     return tipusGrafic == TipusGraficEnum.PIE_CHART
                         ? groupByAndAggregate(files, "descomposicio", valueKey, agregacio)
-                        : groupByAndMapToSeries(files, agrupacioKey, "descomposicio", valueKey);
+                        : groupByAndMapToSeries(files, agrupacioKey, "descomposicio", valueKey, agregacio);
                 }
 
                 return convertFilesToSeriesWithKeys(files, keys, agrupacioKey, tipusGrafic, agregacions);
@@ -732,8 +812,11 @@ public class ConsultaEstadisticaHelper {
     private List<Map<String, Object>> convertToChartSeriesSimple(List<Map<String, String>> files,
                                                                  String agrupacioKey,
                                                                  String valueKey) {
-        // Map.of no admet null: un període sense dades es manté amb valor null (el front el pinta com a buit)
+        // Map.of no admet null: un període sense dades es manté amb valor null (el front el pinta com a buit).
+        // Si agrupacio és null (p. ex. grup de dimensió nul·la en UN_INDICADOR_AMB_DESCOMPOSICIO agrupat per dimensió),
+        // es descarta per no emetre punts {agrupacio: null, IND: null}.
         return files.stream()
+            .filter(f -> f.get(agrupacioKey) != null)
             .map(f -> {
                 Map<String, Object> mapped = new LinkedHashMap<>();
                 mapped.put(agrupacioKey, f.get(agrupacioKey));
@@ -799,11 +882,28 @@ public class ConsultaEstadisticaHelper {
     private List<Map<String, Object>> groupByAndMapToSeries(List<Map<String, String>> files,
                                                             String agrupacioKey,
                                                             String descomposicioKey,
-                                                            String valueKey) {
+                                                            String valueKey,
+                                                            TableColumnsEnum agregacio) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("d/M/yyyy");
-        var agrupacioElement = files.get(0).get(agrupacioKey);
+        String agrupacioElement = files.stream()
+            .map(f -> f.get(agrupacioKey))
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(null);
         var isNumeric = isNumeric(agrupacioElement);
         var isDate = isDate(agrupacioElement);
+        // Per a agregacions additives/zero-fill (SUM, PERCENTAGE), cada sèrie de descomposició present
+        // al resultat s'inicialitza a 0.0 en tots els períodes per no trencar línies ni ometre zeros;
+        // per a les que ignoren dies sense dades (AVERAGE, MAX, MIN, INITIAL, FINAL, DIFFERENCE) o quan
+        // no s'especifica agregació es mantenen els buits (null al front) en els períodes sense fets.
+        boolean zeroFillMissing = agregacio != null && !agregacio.isIgnoraDiesSenseDades();
+        Set<String> allDescomposicions = zeroFillMissing
+            ? files.stream()
+                .filter(f -> f.get(agrupacioKey) != null)
+                .map(f -> f.get(descomposicioKey))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new))
+            : Collections.emptySet();
 
         return files.stream()
             .filter(f -> f.get(agrupacioKey) != null)
@@ -821,6 +921,9 @@ public class ConsultaEstadisticaHelper {
             .map(entry -> {
                 Map<String, Object> mapped = new LinkedHashMap<>();
                 mapped.put(agrupacioKey, entry.getKey());
+                for (String descomposicio : allDescomposicions) {
+                    mapped.put(descomposicio, 0.0);
+                }
                 entry.getValue().forEach(f -> {
                     String descomposicio = f.get(descomposicioKey);
                     if (descomposicio != null) {
@@ -891,7 +994,7 @@ public class ConsultaEstadisticaHelper {
         if (widget.getDimensioAgrupacio() == null) {
             throw new ReportGenerationException(DashboardItem.class, dashboardItem.getId(), null, es.caib.comanda.ms.logic.intf.util.I18nUtil.getInstance().getI18nMessage("es.caib.comanda.estadistica.logic.helper.ConsultaEstadisticaHelper.widgetTaulaSenseDimensio"));
         }
-        if (widget.getColumnes() == null || widget.getColumnes().isEmpty() || widget.getColumnes().stream().anyMatch(c -> c.getIndicador() == null)) {
+        if (widget.getColumnes() == null || widget.getColumnes().isEmpty() || widget.getColumnes().stream().anyMatch(c -> c == null || c.getIndicador() == null)) {
             throw new ReportGenerationException(DashboardItem.class, dashboardItem.getId(), null, es.caib.comanda.ms.logic.intf.util.I18nUtil.getInstance().getI18nMessage("es.caib.comanda.estadistica.logic.helper.ConsultaEstadisticaHelper.widgetTaulaSenseColumnes"));
         }
         // Mapa de dimensions per filtrar la consulta (pròpies del widget + selecció de filtres del dashboard)
@@ -1091,7 +1194,8 @@ public class ConsultaEstadisticaHelper {
             return null;
         }
         try {
-            return Double.parseDouble(value);
+            double parsed = Double.parseDouble(value);
+            return Double.isFinite(parsed) ? parsed : null;
         } catch (NumberFormatException e) {
             return null;
         }
@@ -1368,7 +1472,8 @@ public class ConsultaEstadisticaHelper {
             return null;
         }
         try {
-            return Double.parseDouble(value.trim());
+            double parsed = Double.parseDouble(value.trim());
+            return Double.isFinite(parsed) ? parsed : null;
         } catch (NumberFormatException e) {
             log.warn("Error converting string to double: {}", value);
             return null;

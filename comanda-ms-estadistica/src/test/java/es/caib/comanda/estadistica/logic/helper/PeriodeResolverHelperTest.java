@@ -531,4 +531,125 @@ class PeriodeResolverHelperTest {
         assertThat(previous.start).isEqualTo(LocalDate.of(2024, 5, 27));
         assertThat(previous.end).isEqualTo(LocalDate.of(2024, 5, 31));
     }
+
+    @ParameterizedTest
+    @MethodSource("provideIsoWeek1Cases")
+    @DisplayName("resolveAbsolutePeriod: SPECIFIC_PERIOD_OF_YEAR amb SETMANA segueix l'any de setmana ISO-8601")
+    void resolveAbsolutePeriod_specificPeriodSetmana_segueixIso8601(int year, int firstWeek, int lastWeek, LocalDate expectedStart, LocalDate expectedEnd) {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.ABSOLUT)
+            .absolutTipus(PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR)
+            .absolutAnyReferencia(PeriodeEspecificAny.SPECIFIC_YEAR)
+            .absolutAnyValor(year)
+            .absolutPeriodeUnitat(PeriodeUnitat.SETMANA)
+            .absolutPeriodeInici(firstWeek)
+            .absolutPeriodeFi(lastWeek)
+            .build();
+
+        PeriodeResolverHelper.PeriodeDates result = PeriodeResolverHelper.resolvePeriod(periode);
+
+        assertThat(result.start).isEqualTo(expectedStart);
+        assertThat(result.end).isEqualTo(expectedEnd);
+    }
+
+    private static Stream<Arguments> provideIsoWeek1Cases() {
+        return Stream.of(
+            // 2021: 1 gen és divendres (2020-W53) -> 2021-W01 comença dilluns 2021-01-04
+            arguments(2021, 1, 1, LocalDate.of(2021, 1, 4), LocalDate.of(2021, 1, 10)),
+            // 2022: 1 gen és dissabte (2021-W52) -> 2022-W01 comença dilluns 2022-01-03
+            arguments(2022, 1, 1, LocalDate.of(2022, 1, 3), LocalDate.of(2022, 1, 9)),
+            // 2023: 1 gen és diumenge (2022-W52) -> 2023-W01 comença dilluns 2023-01-02
+            arguments(2023, 1, 1, LocalDate.of(2023, 1, 2), LocalDate.of(2023, 1, 8)),
+            // 2024: 1 gen és dilluns -> 2024-W01 comença dilluns 2024-01-01
+            arguments(2024, 1, 2, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 14)),
+            // 2026: 1 gen és dijous -> 2026-W01 comença dilluns 2025-12-29; any de 53 setmanes ISO
+            arguments(2026, 1, 1, LocalDate.of(2025, 12, 29), LocalDate.of(2026, 1, 4)),
+            arguments(2026, 53, 53, LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 3)),
+            // 2020: any de 53 setmanes ISO (W53 = 2020-12-28..2021-01-03)
+            arguments(2020, 53, 53, LocalDate.of(2020, 12, 28), LocalDate.of(2021, 1, 3))
+        );
+    }
+
+    @Test
+    @DisplayName("resolvePreviousPeriod: SPECIFIC_PERIOD SETMANA 1 de 2021 resol a la setmana 53 de 2020 (contigua)")
+    void resolvePreviousPeriod_specificPeriodSetmana1DespresAnyDe53Setmanes_resolASetmana53() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.ABSOLUT)
+            .absolutTipus(PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR)
+            .absolutAnyReferencia(PeriodeEspecificAny.SPECIFIC_YEAR)
+            .absolutAnyValor(2021)
+            .absolutPeriodeUnitat(PeriodeUnitat.SETMANA)
+            .absolutPeriodeInici(1)
+            .absolutPeriodeFi(1)
+            .build();
+        PeriodeResolverHelper.PeriodeDates current = PeriodeResolverHelper.resolvePeriod(periode);
+        assertThat(current.start).isEqualTo(LocalDate.of(2021, 1, 4));
+        assertThat(current.end).isEqualTo(LocalDate.of(2021, 1, 10));
+
+        PeriodeResolverHelper.PeriodeDates previous = PeriodeResolverHelper.resolvePreviousPeriod(periode, current);
+
+        // 2020 té 53 setmanes ISO -> W53 és 2020-12-28..2021-01-03, exactament contigua a 2021-W01
+        assertThat(previous.start).isEqualTo(LocalDate.of(2020, 12, 28));
+        assertThat(previous.end).isEqualTo(LocalDate.of(2021, 1, 3));
+    }
+
+    @Test
+    @DisplayName("resolvePreviousPeriod: SPECIFIC_PERIOD SETMANA 1 de 2026 resol a la setmana 52 de 2025 (contigua)")
+    void resolvePreviousPeriod_specificPeriodSetmana1DespresAnyDe52Setmanes_resolASetmana52() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.ABSOLUT)
+            .absolutTipus(PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR)
+            .absolutAnyReferencia(PeriodeEspecificAny.SPECIFIC_YEAR)
+            .absolutAnyValor(2026)
+            .absolutPeriodeUnitat(PeriodeUnitat.SETMANA)
+            .absolutPeriodeInici(1)
+            .absolutPeriodeFi(1)
+            .build();
+        PeriodeResolverHelper.PeriodeDates current = PeriodeResolverHelper.resolvePeriod(periode);
+        assertThat(current.start).isEqualTo(LocalDate.of(2025, 12, 29));
+
+        PeriodeResolverHelper.PeriodeDates previous = PeriodeResolverHelper.resolvePreviousPeriod(periode, current);
+
+        // 2025 té 52 setmanes ISO -> W52 és 2025-12-22..2025-12-28, exactament contigua a 2026-W01
+        assertThat(previous.start).isEqualTo(LocalDate.of(2025, 12, 22));
+        assertThat(previous.end).isEqualTo(LocalDate.of(2025, 12, 28));
+    }
+
+    @Test
+    @DisplayName("resolvePeriod i resolvePreviousPeriod: SETMANA 53 en un any de 52 setmanes s'acota a W52 sense desbordar a l'any següent")
+    void resolveAbsolutePeriod_setmana53EnAnyDe52Setmanes_acotaASetmana52() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.ABSOLUT)
+            .absolutTipus(PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR)
+            .absolutAnyReferencia(PeriodeEspecificAny.SPECIFIC_YEAR)
+            .absolutAnyValor(2025)
+            .absolutPeriodeUnitat(PeriodeUnitat.SETMANA)
+            .absolutPeriodeInici(53)
+            .absolutPeriodeFi(53)
+            .build();
+
+        PeriodeResolverHelper.PeriodeDates current = PeriodeResolverHelper.resolvePeriod(periode);
+        // 2025-W52 = 2025-12-22..2025-12-28 (no 2026-W01 = 2025-12-29..2026-01-04)
+        assertThat(current.start).isEqualTo(LocalDate.of(2025, 12, 22));
+        assertThat(current.end).isEqualTo(LocalDate.of(2025, 12, 28));
+
+        PeriodeResolverHelper.PeriodeDates previous = PeriodeResolverHelper.resolvePreviousPeriod(periode, current);
+        // Setmana anterior a W52 acotada -> 2025-W51 = 2025-12-15..2025-12-21
+        assertThat(previous.start).isEqualTo(LocalDate.of(2025, 12, 15));
+        assertThat(previous.end).isEqualTo(LocalDate.of(2025, 12, 21));
+    }
+
+    @Test
+    @DisplayName("resolvePreviousPeriod: rang invertit (start > end) retorna null en lloc de desplaçar al futur")
+    void resolvePreviousPeriod_rangInvertit_retornaNull() {
+        Periode periode = Periode.builder()
+            .periodeMode(PeriodeMode.ABSOLUT)
+            .absolutTipus(PeriodeAbsolutTipus.DATE_RANGE)
+            .absolutDataInici(LocalDate.of(2026, 6, 15))
+            .absolutDataFi(LocalDate.of(2026, 6, 1))
+            .build();
+        PeriodeResolverHelper.PeriodeDates inverted = PeriodeResolverHelper.resolvePeriod(periode);
+
+        assertThat(PeriodeResolverHelper.resolvePreviousPeriod(periode, inverted)).isNull();
+    }
 }

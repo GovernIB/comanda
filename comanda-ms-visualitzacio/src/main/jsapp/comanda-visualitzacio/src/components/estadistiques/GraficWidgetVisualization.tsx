@@ -32,6 +32,7 @@ export interface GraficWidgetVisualizationProps {
     descripcio?: string;
 
     tipusGrafic?: 'BAR_CHART' | 'LINE_CHART' | 'PIE_CHART' | 'GAUGE_CHART' | 'HEATMAP_CHART' | 'SCATTER_CHART' | 'SPARK_LINE_CHART';
+    tipusDades?: 'UN_INDICADOR' | 'UN_INDICADOR_AMB_DESCOMPOSICIO' | 'VARIS_INDICADORS' | 'DOS_INDICADORS' | null;
     labels?: ColumnLabel[];
     dades?: Record<string, unknown>[];
     columnaAgregacio?: string;
@@ -67,11 +68,11 @@ export interface GraficWidgetVisualizationProps {
     labelSize?: number;
 
     // Gauge chart
-    gaugeMin?: number;
-    gaugeMax?: number;
+    gaugeMin?: number | string | null;
+    gaugeMax?: number | string | null;
     gaugeColors?: string;
     gaugeRangs?: string;
-    tipusValors?: 'NUMERIC' | 'PERCENTAGE';
+    tipusValors?: 'NUMERIC' | 'PERCENTAGE' | null;
 
     // Heatmap chart
     heatmapColors?: string;
@@ -105,6 +106,33 @@ const getTickLabelInterval = (totalCategories: number) => {
     };
 };
 
+/** Converteix un valor numèric (o cadena numèrica no buida) a nombre finit; retorna null per null/undefined/buits/no-numèrics. */
+const parseFiniteNumber = (value: unknown): number | null => {
+    if (value == null) {
+        return null;
+    }
+    if (typeof value === 'string') {
+        if (value.trim() === '') {
+            return null;
+        }
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : null;
+    }
+    return null;
+};
+
+/** Converteix gaugeMin/gaugeMax (que poden arribar com a cadena o null des de FormFieldNumber):
+ *  null/undefined/cadena buida -> valor per defecte; cadena numèrica finita -> Number; valor no numèric/no finit -> null. */
+const parseGaugeBound = (value: unknown, defaultValue: number): number | null => {
+    if (value == null || (typeof value === 'string' && value.trim() === '')) {
+        return defaultValue;
+    }
+    return parseFiniteNumber(value);
+};
+
 /** Recull totes les claus de sèrie presents a qualsevol fila (Jackson `non_null` pot ometre claus amb valor null a la primera fila). */
 const getDataKeys = (dades: Record<string, unknown>[], discriminador: string): string[] => {
     const keys = new Set<string>();
@@ -134,6 +162,7 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
         labels = generateSampleLabels(props.tipusGrafic),
         columnaAgregacio = generateSampleAgregacio(props.tipusGrafic),
         tipusGrafic = 'BAR_CHART',
+        tipusDades,
         llegendaX,
 
         // Visual attributes
@@ -158,8 +187,8 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
         labelSize,
 
         // Gauge chart specific
-        gaugeMin = 0,
-        gaugeMax = 100,
+        gaugeMin,
+        gaugeMax,
         // gaugeColors = '#d4e6f1,#3498db,#1a5276',
         gaugeRangs = '50,75,100',
         tipusValors,
@@ -246,7 +275,7 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
         const xCategories = dades.map(item => String(item[discriminador] ?? ''));
 
         const series = dataKeys.map((key, index) => ({
-            data: dades.map(item => item[key] == null ? null : Number(item[key]) || 0),
+            data: dades.map(item => parseFiniteNumber(item[key])),
             label: labels?.find(label => label.id === key)?.label || key,
             color: paletaColors[index % paletaColors.length],
             stack: barStacked ? 'stack' : undefined,
@@ -311,7 +340,7 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
         const xCategories = dades.map(item => String(item[discriminador] ?? ''));
 
         const series: LineSeries[] = dataKeys.map((key, index) => ({
-            data: dades.map(item => item[key] == null ? null : Number(item[key]) || 0),
+            data: dades.map(item => parseFiniteNumber(item[key])),
             label: labels?.find((label) => label.id === key)?.label || key,
             color: paletaColors[index % paletaColors.length],
             curve: lineSmooth ? 'natural' : 'linear',
@@ -373,7 +402,7 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
         const pieData = dades.map((item, index) => ({
             id: index,
             label: (labels?.find(label => label.id === item.label)?.label || item.label) as string | undefined,
-            value: typeof item.value === 'number' ? item.value : 0,
+            value: parseFiniteNumber(item.value) ?? 0,
             color: paletaColors[index % paletaColors.length],
         }));
 
@@ -487,15 +516,34 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
     const renderSparkLineChart = () => {
         const discriminador: string = !columnaAgregacio ? 'agregacio' : columnaAgregacio;
         const numericKey = getDataKeys(dades, discriminador)[0] ?? null;
-        const numericData: number[] = numericKey
-            // Number(null) és 0: els valors buits (períodes sense dades) s'han d'ometre abans de convertir
-            ? dades.filter((item) => item[numericKey] != null).map((item) => Number(item[numericKey])).filter((n) => !isNaN(n))
+        const xAxisLabels = dades.map((item, idx) => String(item[discriminador] ?? idx));
+        // Preservam les posicions nules (períodes sense dades) per mantenir l'escala temporal i evitar col·lapsar buits;
+        // Number(null) i Number('') són 0, així que els valors nuls, buits o no finits es mantenen com a null.
+        const sparkData: (number | null)[] = numericKey
+            ? dades.map((item) => parseFiniteNumber(item[numericKey]))
             : [];
+        const hasAnyValue = sparkData.some((v) => v !== null);
+
+        if (!hasAnyValue) {
+            return (
+                <Box sx={{
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    width: '100%',
+                    height: chartHeight,
+                    color: theme.palette.text.secondary,
+                }}>
+                    <Typography variant="h6" sx={{color: 'inherit'}}>—</Typography>
+                </Box>
+            );
+        }
 
         return (
             <Box sx={{width: '100%', height: chartHeight}}>
                 <SparkLineChart
-                    data={numericData}
+                    data={sparkData as number[]}
+                    xAxis={{scaleType: 'point', data: xAxisLabels}}
                     height={chartHeight}
                     showTooltip={lineShowPoints}
                     showHighlight={lineShowPoints}
@@ -511,28 +559,78 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
     // Render a gauge chart
     const renderGaugeChart = () => {
         const primeraFila = Array.isArray(dades) && dades.length > 0 ? dades[0] : undefined;
-        const valorGauge = primeraFila && primeraFila.value !== undefined && primeraFila.value !== null ? Number(primeraFila.value) : 0;
-        const maxValueRaw = primeraFila && primeraFila.max !== undefined && primeraFila.max !== null ? Number(primeraFila.max) : undefined;
-        const maximDisponible = maxValueRaw !== undefined && !isNaN(maxValueRaw) && maxValueRaw !== 0;
-        const esPercentatge = tipusValors === 'PERCENTAGE';
+        const valorGauge = primeraFila ? parseFiniteNumber(primeraFila.value) : null;
+        const maxValueRaw = primeraFila ? parseFiniteNumber(primeraFila.max) : null;
+        const maxEsNumeric = maxValueRaw !== null;
+        const esDosIndicadors = tipusDades != null
+            ? tipusDades === 'DOS_INDICADORS'
+            : tipusValors != null;
+        const esPercentatge = esDosIndicadors && tipusValors === 'PERCENTAGE';
 
-        const valorMostrat = esPercentatge
-            ? (maximDisponible ? (valorGauge / (maxValueRaw as number)) * 100 : 0)
-            : valorGauge;
-        const valueMinMostrat = esPercentatge ? 0 : gaugeMin;
-        const valueMaxMostrat = esPercentatge
-            ? 100
-            : (maxValueRaw !== undefined && !isNaN(maxValueRaw) ? maxValueRaw : gaugeMax);
+        let valorMostrat: number | null;
+        let valueMinMostrat: number;
+        let valueMaxMostrat: number;
+
+        if (esPercentatge) {
+            valueMinMostrat = 0;
+            valueMaxMostrat = 100;
+            if (valorGauge === null || !maxEsNumeric || maxValueRaw <= 0) {
+                // Sense dades, sense màxim o màxim no positiu: estat buit (mai 0% ni percentatge negatiu)
+                valorMostrat = null;
+            } else {
+                valorMostrat = (valorGauge / maxValueRaw) * 100;
+            }
+        } else {
+            const parsedGaugeMin = parseGaugeBound(gaugeMin, 0);
+            const parsedGaugeMax = parseGaugeBound(gaugeMax, 100);
+            valueMinMostrat = parsedGaugeMin ?? 0;
+            // En DOS_INDICADORS el màxim ve sempre del segon indicador (mai cau a gaugeMax estàtic).
+            // En UN_INDICADOR s'usa sempre gaugeMax; sense tipusDades només s'usa max si ve en dades explícites.
+            const rawMax = esDosIndicadors
+                ? (maxEsNumeric ? maxValueRaw : null)
+                : (tipusDades === 'UN_INDICADOR' ? parsedGaugeMax : (maxEsNumeric && props.dades !== undefined ? maxValueRaw : parsedGaugeMax));
+            if (parsedGaugeMin === null || valorGauge === null || rawMax === null || rawMax <= valueMinMostrat) {
+                // Sense dades, sense màxim (DOS_INDICADORS) o rang invàlid (max <= min / no numèric): evita NaN/Infinity i arcs invertits
+                valorMostrat = null;
+                valueMaxMostrat = parsedGaugeMax !== null && parsedGaugeMax > valueMinMostrat ? parsedGaugeMax : valueMinMostrat + 100;
+            } else {
+                valorMostrat = valorGauge;
+                valueMaxMostrat = rawMax;
+            }
+        }
+
+        if (valorMostrat !== null && !Number.isFinite(valorMostrat)) {
+            valorMostrat = null;
+        }
+
+        // Acotam el valor passat a l'arc dins [valueMinMostrat, valueMaxMostrat] perquè valors inferiors
+        // al mínim (p. ex. fórmules negatives o previsualització amb gaugeMin > 35) no dibuixin arcs
+        // antihoraris ni anells complets invertits de 360°, tot mantenint el valor real al text.
+        const valorArc = valorMostrat !== null
+            ? Math.max(valueMinMostrat, Math.min(valueMaxMostrat, valorMostrat))
+            : null;
 
         const colors = colorsPaleta ? colorsPaleta.split(',').map(c => c.trim()) : ["#000000"];
-        const rangs = gaugeRangs ? gaugeRangs.split(',').map(r => Number(r.trim())).filter(v => !isNaN(v)) : [];
-        const getColor = (value: number) => {
+        const rangs = gaugeRangs
+            ? gaugeRangs.split(',').map(r => parseFiniteNumber(r)).filter((v): v is number => v !== null)
+            : [];
+        const getColor = (value: number | null) => {
+            if (value === null) {
+                return colors[0];
+            }
             for (let i = 0; i < colors.length && i < rangs.length; i++) {
                 if (value < rangs[i]) {
                     return colors[i];
                 }
             }
             return colors[colors.length - 1];//Por defecto devolvemos el ultimo valor.
+        };
+
+        const gaugeText = () => {
+            if (valorMostrat === null) {
+                return '—';
+            }
+            return esPercentatge ? `${Math.round(valorMostrat)}%` : valorMostrat.toLocaleString();
         };
 
         return (
@@ -545,10 +643,10 @@ const GraficWidgetVisualization: React.FC<GraficWidgetVisualizationProps> = (pro
                 overflow: 'hidden',
             }}>
                 <Gauge
-                    value={valorMostrat}
+                    value={valorArc}
                     valueMin={valueMinMostrat}
                     valueMax={valueMaxMostrat}
-                    text={esPercentatge ? ({value}) => `${Math.round(value ?? 0)}%` : undefined}
+                    text={gaugeText}
                     sx={() => ({
                         [`& .${gaugeClasses.valueArc}`]: {
                             fill: getColor(valorMostrat),

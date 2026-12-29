@@ -163,7 +163,7 @@ final class EstadisticaPipelineTestFixture {
         insertTemps(jdbc, 207L, LocalDate.of(2024, 7, 6), 2024, 3, 7, 27, 6);
         insertTemps(jdbc, 208L, LocalDate.of(2024, 8, 2), 2024, 3, 8, 31, 2);
         insertTemps(jdbc, 209L, LocalDate.of(2024, 8, 4), 2024, 3, 8, 31, 4);
-        insertTemps(jdbc, 210L, LocalDate.of(2024, 8, 6), 2024, 3, 8, 31, 6);
+        insertTemps(jdbc, 210L, LocalDate.of(2024, 8, 6), 2024, 3, 8, 32, 6);
         insertTemps(jdbc, 211L, LocalDate.of(2024, 8, 22), 2024, 3, 8, 34, 22);
         insertTemps(jdbc, 212L, LocalDate.of(2024, 9, 5), 2024, 3, 9, 36, 5);
         insertTemps(jdbc, 213L, LocalDate.of(2024, 9, 15), 2024, 3, 9, 37, 15);

@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoField;
+import java.time.temporal.WeekFields;
 
 public class PeriodeResolverHelper {
 
@@ -270,12 +271,18 @@ public class PeriodeResolverHelper {
                 LocalDate startDate, endDate;
                 switch (periode.getAbsolutPeriodeUnitat()) {
                     case SETMANA:
-                        startDate = LocalDate.of(year, 1, 1)
-                                .plusWeeks(firstPeriod - 1)
+                        // Segons ISO-8601, el 4 de gener sempre pertany a la setmana 1 de l'any ISO i el 28 de
+                        // desembre a l'última setmana ISO de l'any (52 o 53). Acotem firstPeriod/lastPeriod al
+                        // màxim real de setmanes ISO de l'any perquè un widget amb CURRENT_YEAR/PREVIOUS_YEAR
+                        // setmana 53 no desbordi a la setmana 1 de l'any següent en anys de 52 setmanes.
+                        int maxIsoWeeks = LocalDate.of(year, 12, 28)
+                                .get(WeekFields.ISO.weekOfWeekBasedYear());
+                        int effectiveFirstWeek = Math.min(firstPeriod, maxIsoWeeks);
+                        int effectiveLastWeek = Math.min(lastPeriod, maxIsoWeeks);
+                        LocalDate isoWeek1Monday = LocalDate.of(year, 1, 4)
                                 .with(ChronoField.DAY_OF_WEEK, 1);
-                        endDate = LocalDate.of(year, 1, 1)
-                                .plusWeeks(lastPeriod - 1)
-                                .with(ChronoField.DAY_OF_WEEK, 7);
+                        startDate = isoWeek1Monday.plusWeeks(effectiveFirstWeek - 1);
+                        endDate = isoWeek1Monday.plusWeeks(effectiveLastWeek - 1).plusDays(6);
                         break;
                     case MES:
                         startDate = LocalDate.of(year, firstPeriod, 1);
@@ -325,11 +332,17 @@ public class PeriodeResolverHelper {
      * @return The previous period dates
      */
     public static PeriodeDates resolvePreviousPeriod(Periode periode, PeriodeDates currentPeriod) {
+        if (currentPeriod == null || currentPeriod.getStart() == null || currentPeriod.getEnd() == null) {
+            return null;
+        }
         LocalDate currentStart = currentPeriod.getStart();
         LocalDate currentEnd = currentPeriod.getEnd();
 
-        // Calculate the duration of the current period
+        // Calculate the duration of the current period; an inverted range (start > end) has no valid previous period.
         long days = java.time.temporal.ChronoUnit.DAYS.between(currentStart, currentEnd) + 1;
+        if (days <= 0) {
+            return null;
+        }
 
         switch (periode.getPeriodeMode()) {
             case PRESET:
@@ -387,6 +400,12 @@ public class PeriodeResolverHelper {
                         int lastPeriod = periode.getAbsolutPeriodeFi() != null
                                 ? periode.getAbsolutPeriodeFi()
                                 : firstPeriod;
+                        if (PeriodeUnitat.SETMANA.equals(periode.getAbsolutPeriodeUnitat())) {
+                            int currentMaxIsoWeeks = LocalDate.of(year, 12, 28)
+                                    .get(WeekFields.ISO.weekOfWeekBasedYear());
+                            firstPeriod = Math.min(firstPeriod, currentMaxIsoWeeks);
+                            lastPeriod = Math.min(lastPeriod, currentMaxIsoWeeks);
+                        }
 
                         // If we're at the first period, go to the last period of the previous year
                         if (firstPeriod == 1) {
@@ -394,7 +413,9 @@ public class PeriodeResolverHelper {
                             int maxPeriod;
                             switch (periode.getAbsolutPeriodeUnitat()) {
                                 case SETMANA:
-                                    maxPeriod = 52; // Approximate, could be 53 in some years
+                                    // Segons ISO-8601, el 28 de desembre sempre pertany a l'última setmana ISO de l'any (52 o 53).
+                                    maxPeriod = LocalDate.of(previousYear, 12, 28)
+                                            .get(WeekFields.ISO.weekOfWeekBasedYear());
                                     break;
                                 case MES:
                                     maxPeriod = 12;
@@ -412,7 +433,7 @@ public class PeriodeResolverHelper {
                                     .absolutAnyReferencia(PeriodeEspecificAny.SPECIFIC_YEAR)
                                     .absolutAnyValor(previousYear)
                                     .absolutPeriodeUnitat(periode.getAbsolutPeriodeUnitat())
-                                    .absolutPeriodeInici(maxPeriod - (lastPeriod - firstPeriod))
+                                    .absolutPeriodeInici(Math.max(1, maxPeriod - (lastPeriod - firstPeriod)))
                                     .absolutPeriodeFi(maxPeriod)
                                     .build();
                             return resolvePeriod(previousYearPeriode);

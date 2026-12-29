@@ -5,6 +5,7 @@ import es.caib.comanda.estadistica.logic.intf.model.consulta.SeguretatFiltreSql;
 import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.persist.entity.estadistiques.FetEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +122,19 @@ public interface FetRepositoryCustom {
             IndicadorAgregacio indicadorAgregacio,
             SeguretatFiltreSql seguretat);
 
+    /**
+     * Variant sense arrodonir de {@link #getValorSimpleAgregatNullable} que retorna el valor numèric brut SQL
+     * com a {@link BigDecimal} (o {@code null} si no hi ha dades o el valor no és finit/numèric), per calcular
+     * percentatges sense pèrdua de precisió abans de formatar a 2 decimals.
+     */
+    BigDecimal getValorSimpleAgregatRaw(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            SeguretatFiltreSql seguretat);
+
     List<Map<String, String>> getValorsGraficUnIndicador(
             Long entornAppId,
             LocalDate dataInici,
@@ -141,6 +155,20 @@ public interface FetRepositoryCustom {
             SeguretatFiltreSql seguretat);
 
     List<Map<String, String>> getValorsGraficUnIndicadorAmbDescomposicio(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            String dimensioDescomposicioCodi,
+            SeguretatFiltreSql seguretat);
+
+    /**
+     * Variant sense arrodonir de {@link #getValorsGraficUnIndicadorAmbDescomposicio(Long, LocalDate, LocalDate, Map, IndicadorAgregacio, String, SeguretatFiltreSql)}
+     * que retorna les parelles {@code (valorDimensio, valorRawBigDecimal)} directament del SQL per a la normalització
+     * exacta de percentatges en {@code PIE_CHART}.
+     */
+    List<Map.Entry<String, BigDecimal>> getValorsGraficUnIndicadorAmbDescomposicioRaw(
             Long entornAppId,
             LocalDate dataInici,
             LocalDate dataFi,

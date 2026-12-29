@@ -61,7 +61,7 @@ public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements C
     private boolean validateDimensioAgrupacio(EstadisticaTaulaWidget widget, ConstraintValidatorContext context) {
         // ConsultaEstadisticaHelper.getDadesWidgetTaula sempre desreferencia dimensioAgrupacio; sense
         // aquesta validació, un widget guardat sense agrupació provoca un NullPointerException en consultar-lo.
-        return validateField(widget.getDimensioAgrupacio() != null, context, "dimensioAgrupacio", MSG_CAMP_OBLIGATORI);
+        return validateField(widget.getDimensioAgrupacio() != null && widget.getDimensioAgrupacio().getId() != null, context, "dimensioAgrupacio", MSG_CAMP_OBLIGATORI);
     }
 
     private boolean validateColumnes(EstadisticaTaulaWidget widget, ConstraintValidatorContext context) {
@@ -75,6 +75,11 @@ public class ValidTaulaWidgetValidator extends ValidWidgetValidator implements C
         List<IndicadorTaula> columnes = widget.getColumnes();
         for (int i = 0; i < columnes.size(); i++) {
             IndicadorTaula ind = columnes.get(i);
+            if (ind == null) {
+                addConstraintViolation(context, MSG_CAMP_OBLIGATORI, "columnes[" + i + "]");
+                isValid.set(false);
+                continue;
+            }
             isValid.set(validateField(ind.getIndicador() != null && ind.getIndicador().getId() != null, context, "columnes[" + i + "].indicador", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(ind.getTitol() != null && !ind.getTitol().isEmpty(), context, "columnes[" + i + "].titol", MSG_CAMP_OBLIGATORI) && isValid.get());
             isValid.set(validateField(ind.getAgregacio() != null, context, "columnes[" + i + "].agregacio", MSG_CAMP_OBLIGATORI) && isValid.get());

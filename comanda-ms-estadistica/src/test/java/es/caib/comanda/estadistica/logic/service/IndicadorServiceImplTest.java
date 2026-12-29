@@ -13,6 +13,7 @@ import es.caib.comanda.estadistica.logic.intf.model.estadistiques.Indicador;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.Indicador.SincronitzarCatalegParams;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.Indicador.SincronitzarCatalegResponse;
 import es.caib.comanda.ms.logic.helper.AuthenticationHelper;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.IndicadorTipus;
 import es.caib.comanda.estadistica.logic.intf.model.estadistiques.OperadorFormulaEnum;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EntornResource;
@@ -61,6 +62,8 @@ class IndicadorServiceImplTest {
     private AuthenticationHelper authenticationHelper;
     @Mock
     private DashboardPermisosHelper dashboardPermisosHelper;
+    @Mock
+    private CacheHelper cacheHelper;
     @Mock
     private I18nUtil i18nUtil;
     @Mock
@@ -287,6 +290,19 @@ class IndicadorServiceImplTest {
         assertThat(termeCaptor.getValue().getIndicadorComponent()).isSameAs(componentDesti);
         assertThat(termeCaptor.getValue().getIndicadorFormula()).isSameAs(nou);
         assertThat(termeCaptor.getValue().getOperador()).isEqualTo(OperadorFormulaEnum.RESTA);
+        verify(cacheHelper).evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
+    }
+
+    @Test
+    @DisplayName("afterCreateSave, afterUpdateSave i afterDelete invaliden DASHBOARD_WIDGET_CACHE")
+    void hooksCrud_invalidenDashboardWidgetCache() {
+        IndicadorEntity entity = indicadorFormula(1L, 10L);
+        indicadorService.afterCreateSave(entity, new Indicador(), null, false);
+        indicadorService.afterUpdateSave(entity, new Indicador(), null, false);
+        indicadorService.afterDelete(entity, null);
+
+        verify(cacheHelper, times(3))
+                .evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
     }
 
     @Test

@@ -512,33 +512,42 @@ public abstract class AbstractEstadisticaPipelineValuesTest {
                 .containsEntry("2024/03", 15.0)
                 .containsEntry("2024/04", 7.0);
 
-        // AVERAGE(DIA) grouped by MES with calendar zero-fill on 2024-01-08..2024-01-12 (114 / 5 = 22.8)
+        // AVERAGE(DIA) grouped by MES uses active days only (consistent with Simple/Table/Pie/Gauge):
+        // 2024-01-08..2024-01-12 has active days 01-08 (visites=0) and 01-10 (visites=114) -> (0 + 114) / 2 = 57.0
+        LocalDate avgStart = LocalDate.of(2024, 1, 8);
+        LocalDate avgEnd = LocalDate.of(2024, 1, 12);
         EstadisticaGraficWidgetEntity avgDiaMes = graficWidget("G-AVG-DM", TipusGraficEnum.LINE_CHART,
-                TipusGraficDataEnum.UN_INDICADOR, PeriodeUnitat.MES, LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 12));
+                TipusGraficDataEnum.UN_INDICADOR, PeriodeUnitat.MES, avgStart, avgEnd);
         avgDiaMes.getIndicadorsInfo().add(indTaula(avgDiaMes, indVisites, TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA, "Visites", null));
+        double simpleAvg = Double.parseDouble(executeSimple(
+                simpleWidget("S-AVG-DM", indVisites, TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA, avgStart, avgEnd), null).getValor());
+        assertThat(simpleAvg).isCloseTo(57.0, within(0.01));
         assertThat(asDouble(executeGrafic(avgDiaMes, null).getDades().get(0).get(IND_VISITES)))
-                .isCloseTo(22.8, within(0.01));
+                .isCloseTo(simpleAvg, within(0.01));
 
-        // unitat (MES) > temps (DIA) for MAX/MIN degrades cleanly to SUM without SQL error
-        for (TableColumnsEnum ag : Arrays.asList(TableColumnsEnum.MAX, TableColumnsEnum.MIN)) {
-            EstadisticaGraficWidgetEntity degraded = graficWidget("G-DEG-" + ag, TipusGraficEnum.BAR_CHART,
+        // unitat (MES) > temps (DIA) for MAX/MIN/AVERAGE clamps unitat to DIA while preserving null semantics on empty days
+        for (TableColumnsEnum ag : Arrays.asList(TableColumnsEnum.MAX, TableColumnsEnum.MIN, TableColumnsEnum.AVERAGE)) {
+            EstadisticaGraficWidgetEntity clamped = graficWidget("G-CLAMP-" + ag, TipusGraficEnum.BAR_CHART,
                     TipusGraficDataEnum.UN_INDICADOR, PeriodeUnitat.DIA, LocalDate.of(2024, 1, 8), LocalDate.of(2024, 1, 10));
-            degraded.getIndicadorsInfo().add(indTaula(degraded, indVisites, ag, PeriodeUnitat.MES, "Visites", null));
-            InformeWidgetGraficItem item = executeGrafic(degraded, null);
+            clamped.getIndicadorsInfo().add(indTaula(clamped, indVisites, ag, PeriodeUnitat.MES, "Visites", null));
+            InformeWidgetGraficItem item = executeGrafic(clamped, null);
             assertThat(item.getDades()).hasSize(3);
+            assertThat(asDouble(item.getDades().get(0).get(IND_VISITES))).isCloseTo(0.0, within(0.01));
+            assertThat(item.getDades().get(1).get(IND_VISITES)).isNull();
             assertThat(asDouble(item.getDades().get(2).get(IND_VISITES))).isCloseTo(114.0, within(0.01));
         }
     }
 
     @Test
     void grafic_unIndicadorAmbDescomposicio_temporalNoNullPhantomAndEscaping() {
-        for (TableColumnsEnum ag : Arrays.asList(TableColumnsEnum.SUM, TableColumnsEnum.MAX,
+        for (TableColumnsEnum ag : Arrays.asList(TableColumnsEnum.SUM, TableColumnsEnum.AVERAGE, TableColumnsEnum.MAX,
                 TableColumnsEnum.MIN, TableColumnsEnum.INITIAL, TableColumnsEnum.FINAL, TableColumnsEnum.DIFFERENCE)) {
             EstadisticaGraficWidgetEntity g = graficWidget("GD-" + ag, TipusGraficEnum.BAR_CHART,
                     TipusGraficDataEnum.UN_INDICADOR_AMB_DESCOMPOSICIO, PeriodeUnitat.MES, MAIN_START, MAIN_END);
             g.setDescomposicioDimensio(dimDepartament);
             g.setAgruparPerDimensioDescomposicio(false);
-            g.getIndicadorsInfo().add(indTaula(g, indVisites, ag, null, "Visites", null));
+            g.getIndicadorsInfo().add(indTaula(g, indVisites, ag,
+                    TableColumnsEnum.AVERAGE.equals(ag) ? PeriodeUnitat.DIA : null, "Visites", null));
 
             InformeWidgetGraficItem item = executeGrafic(g, null);
             assertThat(item.getDades()).isNotEmpty();
@@ -554,6 +563,13 @@ public abstract class AbstractEstadisticaPipelineValuesTest {
                         .filter(r -> "2024/03".equals(r.get("agrupacio")))
                         .findFirst().orElseThrow();
                 assertThat(asDouble(mar.get("Educació"))).isCloseTo(15.0, within(0.01));
+                // SUM omple amb 0.0 les categories inactives d'un període (no null) per mantenir continuïtat
+                assertThat(asDouble(mar.get("O'Higgins"))).isCloseTo(0.0, within(0.01));
+            } else if (TableColumnsEnum.MAX.equals(ag)) {
+                Map<String, Object> mar = item.getDades().stream()
+                        .filter(r -> "2024/03".equals(r.get("agrupacio")))
+                        .findFirst().orElseThrow();
+                assertThat(mar).doesNotContainKey("O'Higgins");
             }
         }
     }
@@ -649,6 +665,13 @@ public abstract class AbstractEstadisticaPipelineValuesTest {
         Map<String, Double> pctSlices = pieToMap(executeGrafic(piePct, null));
         assertThat(pctSlices.get("col1")).isCloseTo(181.0 / 204.0 * 100.0, within(0.1));
         assertThat(pctSlices.get("col2")).isCloseTo(23.0 / 204.0 * 100.0, within(0.1));
+
+        // Empty range for PIE_CHART + VARIS_INDICADORS returns [] (not all-zero slices)
+        EstadisticaGraficWidgetEntity pieEmpty = graficWidget("GV-PIE-EMPTY", TipusGraficEnum.PIE_CHART,
+                TipusGraficDataEnum.VARIS_INDICADORS, null, LocalDate.of(2010, 1, 1), LocalDate.of(2010, 1, 10));
+        pieEmpty.getIndicadorsInfo().add(indTaula(pieEmpty, indVisites, TableColumnsEnum.SUM, null, "Visites", null));
+        pieEmpty.getIndicadorsInfo().add(indTaula(pieEmpty, indRebutjats, TableColumnsEnum.SUM, null, "Rebutjats", null));
+        assertThat(executeGrafic(pieEmpty, null).getDades()).isEmpty();
 
         // GAUGE_CHART + VARIS_INDICADORS routing
         EstadisticaGraficWidgetEntity gaugeVar = graficWidget("GV-GAUGE", TipusGraficEnum.GAUGE_CHART,

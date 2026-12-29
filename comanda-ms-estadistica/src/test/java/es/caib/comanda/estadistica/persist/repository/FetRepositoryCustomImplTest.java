@@ -70,7 +70,7 @@ class FetRepositoryCustomImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = TableColumnsEnum.class, names = {"MAX", "MIN", "INITIAL", "FINAL", "DIFFERENCE", "FIRST_SEEN", "LAST_SEEN"})
+    @EnumSource(value = TableColumnsEnum.class, names = {"AVERAGE", "MAX", "MIN", "INITIAL", "FINAL", "DIFFERENCE", "FIRST_SEEN", "LAST_SEEN"})
     void getValorSimpleAgregat_agregacionsSenseValorPerDefecte_retornenNull(TableColumnsEnum agregacio) {
         assertNull(valorSimple(agregacio, null));
     }
@@ -331,5 +331,212 @@ class FetRepositoryCustomImplTest {
                 ReportGenerationException.class,
                 () -> repository.getValorsTaulaAgregat(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null));
         assertEquals(root, ex.getCause());
+    }
+
+    @Test
+    void getValorsGraficUnIndicadorAmbDescomposicio_percentageExclouGrupsDimensioNullDelDenominador() {
+        when(dialect.getGraficUnIndicadorAmbDescomposicioQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"RRHH", 30.0},
+                new Object[]{"IT", 70.0},
+                new Object[]{null, 50.0}
+        ));
+
+        IndicadorAgregacio ind = indicador("IND", TableColumnsEnum.PERCENTAGE);
+        List<Map<String, String>> res = repository.getValorsGraficUnIndicadorAmbDescomposicio(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ind, "DIM", null);
+
+        assertEquals("30", res.get(0).get("IND"));
+        assertEquals("70", res.get(1).get("IND"));
+        assertNull(res.get(2).get("IND"));
+    }
+
+    @Test
+    void getValorsGraficUnIndicadorAmbDescomposicioTemporal_percentageExclouDescomposicioNullDelDenominador() {
+        when(dialect.getGraficUnIndicadorAmbDescomposicioAndAgrupacioQuery(any(), any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"2026/01", "RRHH", 25.0},
+                new Object[]{"2026/01", "IT", 75.0},
+                new Object[]{"2026/01", null, 100.0}
+        ));
+
+        IndicadorAgregacio ind = indicador("IND", TableColumnsEnum.PERCENTAGE);
+        List<Map<String, String>> res = repository.getValorsGraficUnIndicadorAmbDescomposicio(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ind, "DIM", PeriodeUnitat.MES, null);
+
+        assertEquals("25", res.get(0).get("IND"));
+        assertEquals("75", res.get(1).get("IND"));
+        assertNull(res.get(2).get("IND"));
+    }
+
+    @Test
+    void getValorsTaulaAgregat_percentageAmbValorsPetits_calculaSobreValorsRawSenseArrodonir() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", 0.004},
+                new Object[]{"G2", 0.004}
+        ));
+
+        // Dependent PERCENTAGE (amb SUM del mateix indicador): 0.004 es formata com "0" a SUM però PERCENTAGE ha de donar 50% cadascun
+        List<IndicadorAgregacio> colsDependent = Arrays.asList(
+                indicador("IND", TableColumnsEnum.SUM),
+                indicador("IND", TableColumnsEnum.PERCENTAGE)
+        );
+        List<Map<String, String>> resDependent = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), colsDependent, "DIM", null);
+        assertEquals("0", resDependent.get(0).get("col1"));
+        assertEquals("50", resDependent.get(0).get("col2"));
+        assertEquals("50", resDependent.get(1).get("col2"));
+
+        // Independent PERCENTAGE (sense SUM)
+        List<IndicadorAgregacio> colsIndependent = Collections.singletonList(indicador("IND", TableColumnsEnum.PERCENTAGE));
+        List<Map<String, String>> resIndependent = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), colsIndependent, "DIM", null);
+        assertEquals("50", resIndependent.get(0).get("col1"));
+        assertEquals("50", resIndependent.get(1).get("col1"));
+    }
+
+    @Test
+    void getValorsTaulaAgregat_percentageCancelacioDecimal_retornaZeroAmbBigDecimalIDouble() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        List<IndicadorAgregacio> cols = Collections.singletonList(indicador("IND", TableColumnsEnum.PERCENTAGE));
+
+        // 1) [0.1, 0.2, -0.3] com BigDecimal i com Double (sense explotar a +-1.8e17)
+        for (List<Object[]> rows : List.of(
+                Arrays.asList(
+                        new Object[]{"G1", new java.math.BigDecimal("0.1")},
+                        new Object[]{"G2", new java.math.BigDecimal("0.2")},
+                        new Object[]{"G3", new java.math.BigDecimal("-0.3")}),
+                Arrays.asList(
+                        new Object[]{"G1", 0.1d},
+                        new Object[]{"G2", 0.2d},
+                        new Object[]{"G3", -0.3d}),
+                // 2) [0.0001, 0.0002, -0.0003] (regressió directa vs pre-ce84db47)
+                Arrays.asList(
+                        new Object[]{"G1", new java.math.BigDecimal("0.0001")},
+                        new Object[]{"G2", new java.math.BigDecimal("0.0002")},
+                        new Object[]{"G3", new java.math.BigDecimal("-0.0003")}),
+                Arrays.asList(
+                        new Object[]{"G1", 0.0001d},
+                        new Object[]{"G2", 0.0002d},
+                        new Object[]{"G3", -0.0003d})
+        )) {
+            when(query.getResultList()).thenReturn(rows);
+            List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                    1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+            assertEquals("0", res.get(0).get("col1"));
+            assertEquals("0", res.get(1).get("col1"));
+            assertEquals("0", res.get(2).get("col1"));
+        }
+    }
+
+    @Test
+    void getValorsTaulaAgregat_percentageCancelacioValorsGrans_noAbsorbeixUnitat() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        List<IndicadorAgregacio> cols = Collections.singletonList(indicador("IND", TableColumnsEnum.PERCENTAGE));
+
+        // 3) [1e17, 1, -1e17]: en IEEE-754 double (1e17 + 1) - 1e17 = 0; amb BigDecimal total = 1
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", new java.math.BigDecimal("100000000000000000")},
+                new Object[]{"G2", java.math.BigDecimal.ONE},
+                new Object[]{"G3", new java.math.BigDecimal("-100000000000000000")}
+        ));
+
+        List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+
+        assertEquals("10000000000000000000", res.get(0).get("col1"));
+        assertEquals("100", res.get(1).get("col1"));
+        assertEquals("-10000000000000000000", res.get(2).get("col1"));
+    }
+
+    @Test
+    void valorsNoFinitsONoNumerics_esTractenSeguramentACellFormatIPercentatges() throws Exception {
+        assertNull(valorSimpleNullable(TableColumnsEnum.AVERAGE, Double.NaN));
+        assertNull(valorSimpleNullable(TableColumnsEnum.AVERAGE, Double.POSITIVE_INFINITY));
+        assertNull(valorSimpleNullable(TableColumnsEnum.AVERAGE, Float.NEGATIVE_INFINITY));
+
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", Double.NaN},
+                new Object[]{"G2", Double.POSITIVE_INFINITY},
+                new Object[]{"G3", Float.NEGATIVE_INFINITY},
+                new Object[]{"G4", "no-numeric"},
+                new Object[]{"G5", 50.0},
+                new Object[]{"G6", 50.0}
+        ));
+
+        List<IndicadorAgregacio> cols = Collections.singletonList(indicador("IND", TableColumnsEnum.PERCENTAGE));
+        List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+
+        assertEquals("0", res.get(0).get("col1"));
+        assertEquals("0", res.get(1).get("col1"));
+        assertEquals("0", res.get(2).get("col1"));
+        assertEquals("0", res.get(3).get("col1"));
+        assertEquals("50", res.get(4).get("col1"));
+        assertEquals("50", res.get(5).get("col1"));
+    }
+
+    @Test
+    void getValorsTaulaAgregat_percentageDependentAbansDeSum_preservaOrdreOriginalDeClaus() throws Exception {
+        when(dialect.getTaulaQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"G1", 25.0},
+                new Object[]{"G2", 75.0}
+        ));
+
+        List<IndicadorAgregacio> cols = Arrays.asList(
+                indicador("IND", TableColumnsEnum.PERCENTAGE),
+                indicador("IND", TableColumnsEnum.SUM)
+        );
+        List<Map<String, String>> res = repository.getValorsTaulaAgregat(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), cols, "DIM", null);
+
+        assertEquals(List.of("agrupacio", "col1", "col2"), List.copyOf(res.get(0).keySet()));
+        assertEquals(List.of("agrupacio", "col1", "col2"), List.copyOf(res.get(1).keySet()));
+        assertEquals("25", res.get(0).get("col1"));
+        assertEquals("25", res.get(0).get("col2"));
+    }
+
+    @Test
+    void getValorSimpleAgregatRaw_retornaBigDecimalExacteSenseArrodonirINullPerNoFinits() {
+        when(dialect.getSimpleQuery(any(), any(), any())).thenReturn("select 1");
+        IndicadorAgregacio ia = indicador("IND", TableColumnsEnum.PERCENTAGE);
+
+        when(query.getSingleResult()).thenReturn(0.004d);
+        assertEquals(0, new java.math.BigDecimal("0.004").compareTo(
+                repository.getValorSimpleAgregatRaw(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ia, null)));
+
+        when(query.getSingleResult()).thenReturn(null);
+        assertNull(repository.getValorSimpleAgregatRaw(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ia, null));
+
+        when(query.getSingleResult()).thenReturn(Double.NaN);
+        assertNull(repository.getValorSimpleAgregatRaw(1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ia, null));
+    }
+
+    @Test
+    void getValorsGraficUnIndicadorAmbDescomposicioRaw_conservaPrecisioCompletaIGrupsNull() {
+        when(dialect.getGraficUnIndicadorAmbDescomposicioQuery(any(), any(), any(), any())).thenReturn("select 1");
+        when(query.getResultList()).thenReturn(Arrays.asList(
+                new Object[]{"A", new java.math.BigDecimal("0.004")},
+                new Object[]{"B", 0.004d},
+                new Object[]{null, 0.008d},
+                new Object[]{"C", Double.POSITIVE_INFINITY}
+        ));
+
+        IndicadorAgregacio ia = indicador("IND", TableColumnsEnum.SUM);
+        List<Map.Entry<String, java.math.BigDecimal>> res = repository.getValorsGraficUnIndicadorAmbDescomposicioRaw(
+                1L, LocalDate.now(), LocalDate.now(), new HashMap<>(), ia, "DIM", null);
+
+        assertEquals(4, res.size());
+        assertEquals("A", res.get(0).getKey());
+        assertEquals(0, new java.math.BigDecimal("0.004").compareTo(res.get(0).getValue()));
+        assertEquals("B", res.get(1).getKey());
+        assertEquals(0, new java.math.BigDecimal("0.004").compareTo(res.get(1).getValue()));
+        assertNull(res.get(2).getKey());
+        assertEquals(0, new java.math.BigDecimal("0.008").compareTo(res.get(2).getValue()));
+        assertEquals("C", res.get(3).getKey());
+        assertNull(res.get(3).getValue());
     }
 }

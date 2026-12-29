@@ -12,6 +12,7 @@ import ColumnesTable from "./ColumnesTable.tsx";
 import {
     AGREGACIONS_AMB_UNITAT,
     TIPUS_GRAFIC_NO_SUPORTATS,
+    aplicaTempsAgrupacioForGrafic,
     getHiddenAgregacioValuesForGrafic,
     getHiddenTipusDadesForGrafic,
     getUnitatsSuperiorsATemps,
@@ -55,6 +56,7 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
         colorVora: data.colorVora,
         ampleVora: data.ampleVora,
         tipusGrafic: data.tipusGrafic || 'BAR_CHART',
+        tipusDades: data.tipusDades,
         llegendaX: data.llegendaX,
         // llegendaY: data.llegendaY || 'Eix Y',
         // Sense fallback fix: un valor per defecte aquí faria que sempre "sobreescrigués" els colors
@@ -106,10 +108,19 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
     );
 
     const hiddenAgregacioValues = useMemo(
-        () => getHiddenAgregacioValuesForGrafic(chartType, dataType),
-        [chartType, dataType]
+        () => getHiddenAgregacioValuesForGrafic(
+            chartType,
+            dataType,
+            data?.tempsAgrupacio,
+            data?.agruparPerDimensioDescomposicio
+        ),
+        [chartType, dataType, data?.tempsAgrupacio, data?.agruparPerDimensioDescomposicio]
     );
-    const aplicaTempsAgrupacio = !(isUnIndicadorAmbDescomposicio && data?.agruparPerDimensioDescomposicio === true);
+    const aplicaTempsAgrupacio = aplicaTempsAgrupacioForGrafic(
+        chartType,
+        dataType,
+        data?.agruparPerDimensioDescomposicio
+    );
     const hiddenUnitatValues = useMemo(
         () => (aplicaTempsAgrupacio ? getUnitatsSuperiorsATemps(data?.tempsAgrupacio) : []),
         [aplicaTempsAgrupacio, data?.tempsAgrupacio]
@@ -120,27 +131,39 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
         apiRef?.current?.setFieldValue('colorsPaleta', paletteString);
     };
 
-    const clearIncompatibleAgregacions = (nextHiddenAgregacions: string[]) => {
+    const clearIncompatibleAgregacions = (nextHiddenAgregacions: string[], nextHiddenUnitats: string[] = []) => {
         if (data?.agregacio && nextHiddenAgregacions.includes(data.agregacio)) {
             apiRef?.current?.setFieldValue('agregacio', null);
             if (data?.unitatAgregacio != null) {
                 apiRef?.current?.setFieldValue('unitatAgregacio', null);
             }
+        } else if (data?.unitatAgregacio && nextHiddenUnitats.includes(data.unitatAgregacio)) {
+            apiRef?.current?.setFieldValue('unitatAgregacio', null);
         }
         if (data?.agregacioMax && nextHiddenAgregacions.includes(data.agregacioMax)) {
             apiRef?.current?.setFieldValue('agregacioMax', null);
             if (data?.unitatAgregacioMax != null) {
                 apiRef?.current?.setFieldValue('unitatAgregacioMax', null);
             }
+        } else if (data?.unitatAgregacioMax && nextHiddenUnitats.includes(data.unitatAgregacioMax)) {
+            apiRef?.current?.setFieldValue('unitatAgregacioMax', null);
         }
         if (Array.isArray(data?.indicadorsInfo)) {
             let changed = false;
-            const nextRows = data.indicadorsInfo.map((row: any) => {
-                if (row?.agregacio && nextHiddenAgregacions.includes(row.agregacio)) {
+            const nextRows = data.indicadorsInfo.map((row: Record<string, unknown>) => {
+                const agregacio = typeof row?.agregacio === 'string' ? row.agregacio : undefined;
+                const unitatAgregacio = typeof row?.unitatAgregacio === 'string' ? row.unitatAgregacio : undefined;
+                const invalidAgregacio = !!(agregacio && nextHiddenAgregacions.includes(agregacio));
+                const invalidUnitat = !!(unitatAgregacio && nextHiddenUnitats.includes(unitatAgregacio));
+                if (invalidAgregacio || invalidUnitat) {
                     changed = true;
                     const updatedRow = { ...row };
-                    delete updatedRow.agregacio;
-                    delete updatedRow.unitatAgregacio;
+                    if (invalidAgregacio) {
+                        delete updatedRow.agregacio;
+                        delete updatedRow.unitatAgregacio;
+                    } else if (invalidUnitat) {
+                        delete updatedRow.unitatAgregacio;
+                    }
                     return updatedRow;
                 }
                 return row;
@@ -159,16 +182,56 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
             if (data?.agruparPerDimensioDescomposicio) {
                 apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', false);
             }
+            if (data?.descomposicioDimensio != null) {
+                apiRef?.current?.setFieldValue('descomposicioDimensio', null);
+            }
         }
         const effectiveTipusDades = currentTipusDadesValid ? data.tipusDades : undefined;
-        clearIncompatibleAgregacions(getHiddenAgregacioValuesForGrafic(value, effectiveTipusDades));
+        const effectiveAgrupar = currentTipusDadesValid ? data?.agruparPerDimensioDescomposicio : false;
+        if (effectiveTipusDades !== 'DOS_INDICADORS' && data?.tipusValors != null) {
+            apiRef?.current?.setFieldValue('tipusValors', null);
+        }
+        if (effectiveTipusDades !== 'UN_INDICADOR_AMB_DESCOMPOSICIO' && data?.descomposicioDimensio != null && currentTipusDadesValid) {
+            apiRef?.current?.setFieldValue('descomposicioDimensio', null);
+        }
+        const nextAplicaTemps = aplicaTempsAgrupacioForGrafic(value, effectiveTipusDades, effectiveAgrupar);
+        if (!nextAplicaTemps && data?.tempsAgrupacio != null) {
+            apiRef?.current?.setFieldValue('tempsAgrupacio', null);
+        }
+        clearIncompatibleAgregacions(
+            getHiddenAgregacioValuesForGrafic(
+                value,
+                effectiveTipusDades,
+                nextAplicaTemps ? data?.tempsAgrupacio : undefined,
+                effectiveAgrupar
+            ),
+            nextAplicaTemps ? getUnitatsSuperiorsATemps(data?.tempsAgrupacio) : []
+        );
     };
 
     const handleTipusDadesChange = (value: string) => {
-        if (value !== 'UN_INDICADOR_AMB_DESCOMPOSICIO' && data?.agruparPerDimensioDescomposicio) {
-            apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', false);
+        const nextAgrupar = value === 'UN_INDICADOR_AMB_DESCOMPOSICIO' ? data?.agruparPerDimensioDescomposicio : false;
+        if (value !== 'UN_INDICADOR_AMB_DESCOMPOSICIO') {
+            if (data?.agruparPerDimensioDescomposicio) {
+                apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', false);
+            }
+            if (data?.descomposicioDimensio != null) {
+                apiRef?.current?.setFieldValue('descomposicioDimensio', null);
+            }
         }
-        clearIncompatibleAgregacions(getHiddenAgregacioValuesForGrafic(chartType, value));
+        if (value !== 'DOS_INDICADORS' && data?.tipusValors != null) {
+            apiRef?.current?.setFieldValue('tipusValors', null);
+        }
+        const nextAplicaTemps = aplicaTempsAgrupacioForGrafic(chartType, value, nextAgrupar);
+        clearIncompatibleAgregacions(
+            getHiddenAgregacioValuesForGrafic(
+                chartType,
+                value,
+                nextAplicaTemps ? data?.tempsAgrupacio : undefined,
+                nextAgrupar
+            ),
+            nextAplicaTemps ? getUnitatsSuperiorsATemps(data?.tempsAgrupacio) : []
+        );
     };
 
     const handleAgregacioChange = (value: string) => {
@@ -186,6 +249,14 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
     const handleAgruparPerDimensioChange = (value: boolean) => {
         if (value) {
             apiRef?.current?.setFieldValue('tempsAgrupacio', undefined);
+            return;
+        }
+        const nextAplicaTemps = aplicaTempsAgrupacioForGrafic(chartType, dataType, false);
+        if (nextAplicaTemps && data?.tempsAgrupacio) {
+            clearIncompatibleAgregacions(
+                getHiddenAgregacioValuesForGrafic(chartType, dataType, data.tempsAgrupacio, false),
+                getUnitatsSuperiorsATemps(data.tempsAgrupacio)
+            );
         }
     };
 
@@ -193,31 +264,10 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
         if (value) {
             apiRef?.current?.setFieldValue('agruparPerDimensioDescomposicio', undefined);
         }
-        const nextHiddenUnitats = getUnitatsSuperiorsATemps(value);
-        if (nextHiddenUnitats.length === 0) {
-            return;
-        }
-        if (data?.unitatAgregacio && nextHiddenUnitats.includes(data.unitatAgregacio)) {
-            apiRef?.current?.setFieldValue('unitatAgregacio', null);
-        }
-        if (data?.unitatAgregacioMax && nextHiddenUnitats.includes(data.unitatAgregacioMax)) {
-            apiRef?.current?.setFieldValue('unitatAgregacioMax', null);
-        }
-        if (Array.isArray(data?.indicadorsInfo)) {
-            let changed = false;
-            const nextRows = data.indicadorsInfo.map((row: any) => {
-                if (row?.unitatAgregacio && nextHiddenUnitats.includes(row.unitatAgregacio)) {
-                    changed = true;
-                    const updatedRow = { ...row };
-                    delete updatedRow.unitatAgregacio;
-                    return updatedRow;
-                }
-                return row;
-            });
-            if (changed) {
-                apiRef?.current?.setFieldValue('indicadorsInfo', nextRows);
-            }
-        }
+        clearIncompatibleAgregacions(
+            getHiddenAgregacioValuesForGrafic(chartType, dataType, value, false),
+            getUnitatsSuperiorsATemps(value)
+        );
     };
 
     const initializedRef = useRef(false);
@@ -347,7 +397,12 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                         { isUnIndicadorAmbDescomposicio && (
                             <>
                                 <Grid size={4}>
-                                    <FormField name="agruparPerDimensioDescomposicio" type={"checkbox"} onChange={handleAgruparPerDimensioChange} />
+                                    <FormField
+                                        name="agruparPerDimensioDescomposicio"
+                                        type={"checkbox"}
+                                        disabled={isPieTypeVisible}
+                                        onChange={handleAgruparPerDimensioChange}
+                                    />
                                     <FieldHelp text={t($ => $.page.widget.form.help.agruparPerDimensioDescomposicio)} />
                                 </Grid>
                                 <Grid size={4}>
@@ -443,7 +498,9 @@ const EstadisticaGraficWidgetForm: React.FC<EstadisticaGraficWidgetFormProps> = 
                 {isGaugeTypeVisible && (
                     <>
                         <Grid size={12}><Typography variant="subtitle2" sx={{ mt: 1, mb: 1 }}>{t($ => $.page.widget.form.graficGug)}</Typography></Grid>
-                        <Grid size={6} sx={{backgroundColor: 'background.paper'}}><FormField name="gaugeMin" label={t($ => $.page.widget.atributsVisuals.gaugeMin)} type="number" required={false} /></Grid>
+                        { !(isDosIndicadors && data?.tipusValors === 'PERCENTAGE') && (
+                            <Grid size={6} sx={{backgroundColor: 'background.paper'}}><FormField name="gaugeMin" label={t($ => $.page.widget.atributsVisuals.gaugeMin)} type="number" required={false} /></Grid>
+                        )}
                         { !isDosIndicadors && (
                             <Grid size={6} sx={{backgroundColor: 'background.paper'}}><FormField name="gaugeMax" label={t($ => $.page.widget.atributsVisuals.gaugeMax)} type="number" required={false} /></Grid>
                         )}

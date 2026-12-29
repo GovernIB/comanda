@@ -26,8 +26,10 @@ import es.caib.comanda.estadistica.persist.repository.DimensioValorRepository;
 import es.caib.comanda.estadistica.persist.repository.IndicadorRepository;
 import org.mapstruct.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -191,8 +193,10 @@ public interface DashboardExportMapper {
             ((EstadisticaTaulaWidgetExport) result).setAtributsVisuals(
                 (es.caib.comanda.estadistica.logic.intf.model.atributsvisuals.AtributsVisualsTaula) atributsVisualsHelper.getAtributsVisuals(widget)
             );
-            ((EstadisticaTaulaWidgetExport) result).setDimensioAgrupacioCodi(
-                    ((EstadisticaTaulaWidgetEntity) widget).getDimensioAgrupacio().getCodi());
+            EstadisticaTaulaWidgetEntity taula = (EstadisticaTaulaWidgetEntity) widget;
+            if (taula.getDimensioAgrupacio() != null) {
+                ((EstadisticaTaulaWidgetExport) result).setDimensioAgrupacioCodi(taula.getDimensioAgrupacio().getCodi());
+            }
             result.setTipus(WidgetTipus.TAULA);
         }
 
@@ -297,6 +301,36 @@ public interface DashboardExportMapper {
                                                        @Context IndicadorRepository indicadorRepository,
                                                        @Context DimensioRepository dimensioRepository,
                                                        @Context DimensioValorRepository dimensioValorRepository);
+
+    /**
+     * Compatibilitat amb exportacions legacy que informen el camp únic {@code indicadorInfo} en lloc
+     * (o a més) de la llista {@code indicadorsInfo}: l'incorpora a {@code entity.indicadorsInfo} si
+     * no hi és present per evitar importar widgets gràfics amb 0 indicadors o perdre la fila de valor.
+     */
+    @AfterMapping
+    default void foldLegacyIndicadorInfo(EstadisticaGraficWidgetExport dto,
+                                         @MappingTarget EstadisticaGraficWidgetEntity entity,
+                                         @Context Long entornAppId,
+                                         @Context IndicadorRepository indicadorRepository) {
+        if (dto == null || dto.getIndicadorInfo() == null) {
+            return;
+        }
+        List<IndicadorTaulaExport> exportList = dto.getIndicadorsInfo();
+        boolean alreadyPresent = exportList != null && exportList.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(existing -> existing.equals(dto.getIndicadorInfo()));
+        if (alreadyPresent) {
+            return;
+        }
+        IndicadorTaulaEntity legacyEntity = toIndicadorTaulaEntity(dto.getIndicadorInfo(), entornAppId, indicadorRepository);
+        if (legacyEntity == null) {
+            return;
+        }
+        List<IndicadorTaulaEntity> list = entity.getIndicadorsInfo();
+        List<IndicadorTaulaEntity> updated = list == null ? new ArrayList<>() : new ArrayList<>(list);
+        updated.add(0, legacyEntity);
+        entity.setIndicadorsInfo(updated);
+    }
 
     @Mapping(target = "dimensioAgrupacio", source = "dimensioAgrupacioCodi", qualifiedByName = "toDimensioEntity")
     @Mapping(target = "amagarFilesZero", source = "amagarFilesZero", defaultValue = "false")

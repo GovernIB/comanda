@@ -623,6 +623,84 @@ public abstract class AbstractFetRepositoryDialectValuesTest {
     }
 
     @Test
+    void graficUnIndicador_setmanaCreuantAny_usaIsoAnualitatIManteOrdreCronologic() {
+        // 2025-01-02 és ISO 2025/01; 2025-12-29 i 2026-01-02 són tots dos ISO 2026/01.
+        // Sense iso_anualitat, 2025-01-02 i 2025-12-29 col·lisionarien a 2025/01.
+        insertTemps(201L, LocalDate.of(2025, 1, 2), 2025, 1, 1, 1, 2);
+        insertTemps(202L, LocalDate.of(2025, 12, 29), 2025, 4, 12, 1, 29);
+        insertTemps(203L, LocalDate.of(2026, 1, 2), 2026, 1, 1, 1, 2);
+        insertFet(201L, 10L, 201L, "{\"departament\":\"ISO\"}", "{\"visites\":10}");
+        insertFet(202L, 10L, 202L, "{\"departament\":\"ISO\"}", "{\"visites\":100}");
+        insertFet(203L, 10L, 203L, "{\"departament\":\"ISO\"}", "{\"visites\":130}");
+
+        String sqlSum = dialect().getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.SETMANA), PeriodeUnitat.SETMANA, null);
+        List<Map<String, Object>> rowsSum = query(sqlSum,
+                baseParams(10L, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 1, 4)));
+        Map<String, Double> sumByWeek = rowsSum.stream().collect(java.util.stream.Collectors.toMap(
+                r -> (String) r.get("agrupacio"), r -> num(r, "total_sum_visites_SETMANA")));
+        assertEquals(10.0, sumByWeek.get("2025/01"));
+        assertEquals(230.0, sumByWeek.get("2026/01"));
+
+        String sqlDiff = dialect().getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.DIFFERENCE, null), PeriodeUnitat.SETMANA, null);
+        List<Map<String, Object>> rowsDiff = query(sqlDiff,
+                baseParams(10L, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 1, 4)));
+        Map<String, Double> diffByWeek = new java.util.HashMap<>();
+        rowsDiff.forEach(r -> diffByWeek.put((String) r.get("agrupacio"), num(r, "difference_result_visites_DIA")));
+        // 2025/01 només té 1 dia (10 - 10 = 0); 2026/01 va de 100 (2025-12-29) a 130 (2026-01-02) -> +30
+        assertEquals(0.0, diffByWeek.get("2025/01"));
+        assertEquals(30.0, diffByWeek.get("2026/01"));
+    }
+
+    @Test
+    void taulaQuery_codisColisionantEnSanejar_executaSenseAmbiguitatDeColumna() {
+        insertFet(210L, 11L, 101L, "{\"departament\":\"COL\"}", "{\"ind-1\":15,\"ind_1\":25}");
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("ind-1", TableColumnsEnum.SUM, null),
+                indicador("ind_1", TableColumnsEnum.SUM, null));
+        String sql = dialect().getTaulaQuery(null, indicadors, "departament", null);
+        List<Map<String, Object>> rows = query(sql, baseParams(11L, DATA_INICI_2024, DATA_FI_2024));
+        assertEquals(1, rows.size());
+        assertEquals(15.0, num(rows.get(0), "total_sum_ind_1"));
+        assertEquals(25.0, num(rows.get(0), "total_sum_ind_1_2"));
+    }
+
+    @Test
+    void graficUnIndicadorIVarisIndicadors_average_nomasSubperiodesActiusINullSiBuit() {
+        // Dies actius de visites (2024): gen 01-10=110 i 01-20=20 (avg=65.0), feb 02-15=5 (avg=5.0), març sense dades (null), abr 04-05=7 (avg=7.0)
+        String sqlUn = dialect().getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA), PeriodeUnitat.MES, null);
+        List<Map<String, Object>> rowsUn = query(sqlUn, baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+        assertEquals(12, rowsUn.size());
+        assertEquals(65.0, num(rowsUn.get(0), "average_result_visites_DIA"));
+        assertEquals(5.0, num(rowsUn.get(1), "average_result_visites_DIA"));
+        assertNull(num(rowsUn.get(2), "average_result_visites_DIA"));
+        assertEquals(7.0, num(rowsUn.get(3), "average_result_visites_DIA"));
+
+        // Mateix indicador amb SUM(DIA) i AVERAGE(DIA): SUM retorna 0 al març, AVERAGE retorna null i mitjana només dies actius al gener
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.DIA),
+                indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA));
+        String sqlVaris = dialect().getGraficVarisIndicadorsQuery(null, indicadors, PeriodeUnitat.MES, null);
+        List<Map<String, Object>> rowsVaris = query(sqlVaris, baseParams(1L, DATA_INICI_2024, DATA_FI_2024));
+        assertEquals(12, rowsVaris.size());
+        assertEquals(130.0, num(rowsVaris.get(0), "total_sum_visites_DIA"));
+        assertEquals(65.0, num(rowsVaris.get(0), "average_result_visites_DIA"));
+        assertEquals(0.0, num(rowsVaris.get(2), "total_sum_visites_DIA"));
+        assertNull(num(rowsVaris.get(2), "average_result_visites_DIA"));
+    }
+
+    @Test
+    void graficUnIndicador_rangDatesInvertit_retornaZeroFiles() {
+        String sql = dialect().getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.DIA), PeriodeUnitat.DIA, null);
+        List<Map<String, Object>> rows = query(sql,
+                baseParams(1L, LocalDate.of(2024, 5, 10), LocalDate.of(2024, 5, 1)));
+        assertEquals(0, rows.size());
+    }
+
+    @Test
     void findByEntornAppIdAndTempsDataBetweenAndDimensions_multiplesDimensionsAND() {
         String sql = dialect().getFindByEntornAppIdAndTempsDataBetweenAndDimensionQuery(
                 Map.of("departament", List.of("IT"), "canal", List.of("web")));

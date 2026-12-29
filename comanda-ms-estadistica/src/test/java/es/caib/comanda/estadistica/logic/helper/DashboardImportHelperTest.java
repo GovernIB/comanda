@@ -2122,6 +2122,115 @@ class DashboardImportHelperTest {
     }
 
     @Test
+    @DisplayName("validateDashboardExport: rebutja GAUGE_CHART amb UN_INDICADOR i agregació PERCENTAGE")
+    void validateDashboardExport_ambGaugeUnIndicadorPercentage_llancaIllegalArgumentException() {
+        DashboardExport export = new DashboardExport();
+        DashboardItemExport item = new DashboardItemExport();
+        EstadisticaGraficWidgetExport grafic = new EstadisticaGraficWidgetExport();
+        grafic.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        grafic.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        grafic.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        IndicadorTaulaExport ind = new IndicadorTaulaExport();
+        ind.setIndicadorCodi("visites");
+        ind.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.PERCENTAGE);
+        grafic.setIndicadorInfo(ind);
+        item.setWidget(grafic);
+        export.setItems(List.of(item));
+
+        when(validator.validate(export)).thenReturn(Collections.emptySet());
+
+        assertThatThrownBy(() -> dashboardImportHelper.validateDashboardExport(List.of(export)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("dadesInvalides");
+    }
+
+    @Test
+    @DisplayName("validateDashboardExport: rebutja camps obligatoris absents i combinacions (tipusGrafic, tipusDades) incompatibles")
+    void validateDashboardExport_ambCampsEstructuralsAbsentsOIncompatibles_llancaIllegalArgumentException() {
+        // 1. LINE_CHART sense tempsAgrupacio
+        EstadisticaGraficWidgetExport lineNoTemps = new EstadisticaGraficWidgetExport();
+        lineNoTemps.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.LINE_CHART);
+        lineNoTemps.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        IndicadorTaulaExport sumInd = new IndicadorTaulaExport();
+        sumInd.setIndicadorCodi("visites");
+        sumInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        lineNoTemps.setIndicadorInfo(sumInd);
+
+        // 2. BAR_CHART amb DOS_INDICADORS (incompatible)
+        EstadisticaGraficWidgetExport barDos = new EstadisticaGraficWidgetExport();
+        barDos.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        barDos.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        barDos.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.NUMERIC);
+        barDos.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        IndicadorTaulaExport maxInd = new IndicadorTaulaExport();
+        maxInd.setIndicadorCodi("maxim");
+        maxInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        maxInd.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+        barDos.setIndicadorsInfo(List.of(sumInd, maxInd));
+
+        // 3. GAUGE_CHART + DOS_INDICADORS sense rol MAXIM ni tipusValors
+        EstadisticaGraficWidgetExport gaugeNoMax = new EstadisticaGraficWidgetExport();
+        gaugeNoMax.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        gaugeNoMax.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        gaugeNoMax.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        gaugeNoMax.setIndicadorsInfo(List.of(sumInd));
+
+        // 4. Taula sense dimensioAgrupacioCodi ni columnes
+        EstadisticaTaulaWidgetExport taulaBuida = new EstadisticaTaulaWidgetExport();
+
+        // 4b. BAR_CHART + DIFFERENCE amb tempsAgrupacio = DIA (sempre dóna 0)
+        EstadisticaGraficWidgetExport barDiffDia = new EstadisticaGraficWidgetExport();
+        barDiffDia.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        barDiffDia.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        barDiffDia.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.DIA);
+        IndicadorTaulaExport diffInd = new IndicadorTaulaExport();
+        diffInd.setIndicadorCodi("visites");
+        diffInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.DIFFERENCE);
+        barDiffDia.setIndicadorsInfo(List.of(diffInd));
+
+        for (EstadisticaWidgetExport widget : List.of(lineNoTemps, barDos, gaugeNoMax, taulaBuida, barDiffDia)) {
+            DashboardExport export = new DashboardExport();
+            DashboardItemExport item = new DashboardItemExport();
+            item.setWidget(widget);
+            export.setItems(List.of(item));
+            when(validator.validate(export)).thenReturn(Collections.emptySet());
+            assertThatThrownBy(() -> dashboardImportHelper.validateDashboardExport(List.of(export)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("dadesInvalides");
+        }
+
+        // 5. GAUGE_CHART + DOS_INDICADORS vàlid sense tempsAgrupacio (M7) i amb unitatAgregacio=MES passa la validació
+        EstadisticaGraficWidgetExport gaugeValid = new EstadisticaGraficWidgetExport();
+        gaugeValid.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        gaugeValid.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        gaugeValid.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+        IndicadorTaulaExport maxMesInd = new IndicadorTaulaExport();
+        maxMesInd.setIndicadorCodi("maxim");
+        maxMesInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.MAX);
+        maxMesInd.setUnitatAgregacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        maxMesInd.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+        gaugeValid.setIndicadorsInfo(List.of(sumInd, maxMesInd));
+        DashboardExport validExport = new DashboardExport();
+        DashboardItemExport validItem = new DashboardItemExport();
+        validItem.setWidget(gaugeValid);
+        validExport.setItems(List.of(validItem));
+        when(validator.validate(validExport)).thenReturn(Collections.emptySet());
+        dashboardImportHelper.validateDashboardExport(List.of(validExport));
+
+        // 6. PIE_CHART + VARIS_INDICADORS sense tempsAgrupacio i amb unitatAgregacio=MES passa la validació
+        EstadisticaGraficWidgetExport pieValid = new EstadisticaGraficWidgetExport();
+        pieValid.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.PIE_CHART);
+        pieValid.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.VARIS_INDICADORS);
+        pieValid.setIndicadorsInfo(List.of(maxMesInd));
+        DashboardExport validPieExport = new DashboardExport();
+        DashboardItemExport validPieItem = new DashboardItemExport();
+        validPieItem.setWidget(pieValid);
+        validPieExport.setItems(List.of(validPieItem));
+        when(validator.validate(validPieExport)).thenReturn(Collections.emptySet());
+        dashboardImportHelper.validateDashboardExport(List.of(validPieExport));
+    }
+
+    @Test
     @DisplayName("importWidget: elimina unitatAgregacio quan l'agregació no la permet (p. ex. INITIAL)")
     void importWidget_ambUnitatAgregacioNoPermesa_laElimina() {
         EstadisticaSimpleWidgetEntity widget = new EstadisticaSimpleWidgetEntity();
@@ -2137,6 +2246,217 @@ class DashboardImportHelperTest {
         ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", widget, Collections.emptyList());
 
         assertThat(info.getUnitatAgregacio()).isNull();
+    }
+
+    @Test
+    @DisplayName("importWidget: normalitza rol null a VALOR en widgets DOS_INDICADORS fins i tot quan MAXIM va primer")
+    void importWidget_dosIndicadorsAmbMaximPrimerIRolNull_normalitzaValor() {
+        EstadisticaGraficWidgetEntity widget = new EstadisticaGraficWidgetEntity();
+        widget.setTitol("Gauge Dos Importat");
+        widget.setAppId(1L);
+        widget.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+        filaMaxim.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+
+        IndicadorTaulaEntity filaValorSenseRol = new IndicadorTaulaEntity();
+        filaValorSenseRol.setRol(null);
+        filaValorSenseRol.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+
+        widget.setIndicadorsInfo(new ArrayList<>(List.of(filaMaxim, filaValorSenseRol)));
+
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Gauge Dos Importat")).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", widget, Collections.emptyList());
+
+        assertThat(filaMaxim.getRol()).isEqualTo(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+        assertThat(filaValorSenseRol.getRol()).isEqualTo(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.VALOR);
+    }
+
+    @Test
+    @DisplayName("validateDashboardExport rebutja elements null dins indicadorsInfo/columnes i mescla PERCENTAGE amb indicadorInfo legacy")
+    void validateDashboardExport_rebutjaElementsNullILegacyPercentageMix() {
+        IndicadorTaulaExport sumInd = new IndicadorTaulaExport();
+        sumInd.setIndicadorCodi("visites");
+        sumInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+
+        IndicadorTaulaExport pctInd = new IndicadorTaulaExport();
+        pctInd.setIndicadorCodi("sessions");
+        pctInd.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.PERCENTAGE);
+
+        // 1. Gràfic amb element null a indicadorsInfo
+        EstadisticaGraficWidgetExport graficAmbNull = new EstadisticaGraficWidgetExport();
+        graficAmbNull.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        graficAmbNull.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.VARIS_INDICADORS);
+        graficAmbNull.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        graficAmbNull.setIndicadorsInfo(Arrays.asList(null, sumInd));
+
+        // 2. Taula amb element null a columnes
+        EstadisticaTaulaWidgetExport taulaAmbNull = new EstadisticaTaulaWidgetExport();
+        taulaAmbNull.setDimensioAgrupacioCodi("dept");
+        taulaAmbNull.setColumnes(Arrays.asList(null, sumInd));
+
+        // 3. VARIS_INDICADORS mesclant PERCENTAGE (legacy indicadorInfo) amb SUM (indicadorsInfo)
+        EstadisticaGraficWidgetExport legacyMix = new EstadisticaGraficWidgetExport();
+        legacyMix.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        legacyMix.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.VARIS_INDICADORS);
+        legacyMix.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        legacyMix.setIndicadorInfo(pctInd);
+        legacyMix.setIndicadorsInfo(List.of(sumInd));
+
+        // 4. Widget amb preset DARRERS_N_DIES sense presetCount
+        EstadisticaSimpleWidgetExport presetNoCount = new EstadisticaSimpleWidgetExport();
+        presetNoCount.setIndicadorInfo(sumInd);
+        presetNoCount.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.PRESET);
+        presetNoCount.setPresetPeriode(es.caib.comanda.estadistica.logic.intf.model.periode.PresetPeriode.DARRERS_N_DIES);
+
+        // 5. Widget amb SPECIFIC_PERIOD_OF_YEAR fora de rang (mes 15)
+        EstadisticaSimpleWidgetExport periodOutOfRange = new EstadisticaSimpleWidgetExport();
+        periodOutOfRange.setIndicadorInfo(sumInd);
+        periodOutOfRange.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.ABSOLUT);
+        periodOutOfRange.setAbsolutTipus(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR);
+        periodOutOfRange.setAbsolutAnyReferencia(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeEspecificAny.CURRENT_YEAR);
+        periodOutOfRange.setAbsolutPeriodeUnitat(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.MES);
+        periodOutOfRange.setAbsolutPeriodeInici(1);
+        periodOutOfRange.setAbsolutPeriodeFi(15);
+
+        // 6. Widget amb DATE_RANGE invertit (absolutDataFi < absolutDataInici)
+        EstadisticaSimpleWidgetExport invertedDateRange = new EstadisticaSimpleWidgetExport();
+        invertedDateRange.setIndicadorInfo(sumInd);
+        invertedDateRange.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.ABSOLUT);
+        invertedDateRange.setAbsolutTipus(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeAbsolutTipus.DATE_RANGE);
+        invertedDateRange.setAbsolutDataInici(java.time.LocalDate.of(2026, 6, 15));
+        invertedDateRange.setAbsolutDataFi(java.time.LocalDate.of(2026, 6, 1));
+
+        // 7. Widget amb PRESET sense presetPeriode, RELATIU incomplet i ABSOLUT sense absolutTipus
+        EstadisticaSimpleWidgetExport presetSenseTipus = new EstadisticaSimpleWidgetExport();
+        presetSenseTipus.setIndicadorInfo(sumInd);
+        presetSenseTipus.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.PRESET);
+
+        EstadisticaSimpleWidgetExport relatiuIncomplet = new EstadisticaSimpleWidgetExport();
+        relatiuIncomplet.setIndicadorInfo(sumInd);
+        relatiuIncomplet.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.RELATIU);
+        relatiuIncomplet.setRelatiuCount(5);
+
+        EstadisticaSimpleWidgetExport absolutSenseTipus = new EstadisticaSimpleWidgetExport();
+        absolutSenseTipus.setIndicadorInfo(sumInd);
+        absolutSenseTipus.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.ABSOLUT);
+
+        // 8. SPECIFIC_YEAR 2025 (52 setmanes ISO) amb setmana 53
+        EstadisticaSimpleWidgetExport week53In2025 = new EstadisticaSimpleWidgetExport();
+        week53In2025.setIndicadorInfo(sumInd);
+        week53In2025.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.ABSOLUT);
+        week53In2025.setAbsolutTipus(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR);
+        week53In2025.setAbsolutAnyReferencia(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeEspecificAny.SPECIFIC_YEAR);
+        week53In2025.setAbsolutAnyValor(2025);
+        week53In2025.setAbsolutPeriodeUnitat(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.SETMANA);
+        week53In2025.setAbsolutPeriodeInici(1);
+        week53In2025.setAbsolutPeriodeFi(53);
+
+        for (EstadisticaWidgetExport widget : List.of(
+                graficAmbNull, taulaAmbNull, legacyMix, presetNoCount, periodOutOfRange,
+                invertedDateRange, presetSenseTipus, relatiuIncomplet, absolutSenseTipus, week53In2025)) {
+            DashboardExport export = new DashboardExport();
+            DashboardItemExport item = new DashboardItemExport();
+            item.setWidget(widget);
+            export.setItems(List.of(item));
+            when(validator.validate(export)).thenReturn(Collections.emptySet());
+            assertThatThrownBy(() -> dashboardImportHelper.validateDashboardExport(List.of(export)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("dadesInvalides");
+        }
+
+        // 9. SPECIFIC_YEAR 2026 (53 setmanes ISO) amb setmana 53 i DATE_RANGE vàlid passen validació
+        EstadisticaSimpleWidgetExport week53In2026 = new EstadisticaSimpleWidgetExport();
+        week53In2026.setIndicadorInfo(sumInd);
+        week53In2026.setPeriodeMode(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeMode.ABSOLUT);
+        week53In2026.setAbsolutTipus(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeAbsolutTipus.SPECIFIC_PERIOD_OF_YEAR);
+        week53In2026.setAbsolutAnyReferencia(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeEspecificAny.SPECIFIC_YEAR);
+        week53In2026.setAbsolutAnyValor(2026);
+        week53In2026.setAbsolutPeriodeUnitat(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.SETMANA);
+        week53In2026.setAbsolutPeriodeInici(1);
+        week53In2026.setAbsolutPeriodeFi(53);
+        DashboardExport validExport = new DashboardExport();
+        DashboardItemExport validItem = new DashboardItemExport();
+        validItem.setWidget(week53In2026);
+        validExport.setItems(List.of(validItem));
+        when(validator.validate(validExport)).thenReturn(Collections.emptySet());
+        dashboardImportHelper.validateDashboardExport(List.of(validExport));
+    }
+
+    @Test
+    @DisplayName("importWidget: filtra defensivament elements null a indicadorsInfo i columnes sense NPE")
+    void importWidget_ambElementsNullALlistes_elsFiltraSenseNpe() {
+        IndicadorTaulaEntity colValida = new IndicadorTaulaEntity();
+        colValida.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+
+        EstadisticaGraficWidgetEntity grafic = new EstadisticaGraficWidgetEntity();
+        grafic.setTitol("Grafic Nulls");
+        grafic.setAppId(1L);
+        grafic.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.VARIS_INDICADORS);
+        grafic.setIndicadorsInfo(new ArrayList<>(Arrays.asList(null, colValida)));
+
+        EstadisticaTaulaWidgetEntity taula = new EstadisticaTaulaWidgetEntity();
+        taula.setTitol("Taula Nulls");
+        taula.setAppId(1L);
+        IndicadorTaulaEntity colTaula = new IndicadorTaulaEntity();
+        colTaula.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        taula.setColumnes(new ArrayList<>(Arrays.asList(null, colTaula)));
+
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Grafic Nulls")).thenReturn(null);
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Taula Nulls")).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", grafic, Collections.emptyList());
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", taula, Collections.emptyList());
+
+        assertThat(grafic.getIndicadorsInfo()).containsExactly(colValida);
+        assertThat(taula.getColumnes()).containsExactly(colTaula);
+    }
+
+    @Test
+    @DisplayName("importWidget: neteja camps residuals no aplicables (tipusValors, descomposicioDimensio, agrupar, tempsAgrupacio)")
+    void importWidget_graficAmbCampsResiduals_elsNeteja() {
+        EstadisticaGraficWidgetEntity grafic = new EstadisticaGraficWidgetEntity();
+        grafic.setTitol("Gauge Residual");
+        grafic.setAppId(1L);
+        grafic.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        grafic.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        grafic.setTipusValors(es.caib.comanda.estadistica.logic.intf.model.enumerats.GraficValueTypeEnum.PERCENTAGE);
+        grafic.setDescomposicioDimensio(new DimensioEntity());
+        grafic.setAgruparPerDimensioDescomposicio(true);
+        grafic.setTempsAgrupacio(es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat.DIA);
+        grafic.setIndicadorsInfo(new ArrayList<>());
+
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Gauge Residual")).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", grafic, Collections.emptyList());
+
+        assertThat(grafic.getTipusValors()).isNull();
+        assertThat(grafic.getDescomposicioDimensio()).isNull();
+        assertThat(grafic.getAgruparPerDimensioDescomposicio()).isNull();
+        assertThat(grafic.getTempsAgrupacio()).isNull();
+    }
+
+    @Test
+    @DisplayName("importWidget: neteja rol residual en gràfics no-DOS_INDICADORS")
+    void importWidget_graficNoDosIndicadorsAmbRolResidual_netejaRol() {
+        IndicadorTaulaEntity infoResidual = new IndicadorTaulaEntity();
+        infoResidual.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        infoResidual.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+
+        EstadisticaGraficWidgetEntity grafic = new EstadisticaGraficWidgetEntity();
+        grafic.setTitol("Un Indicador Rol Residual");
+        grafic.setAppId(1L);
+        grafic.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        grafic.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        grafic.setIndicadorsInfo(new ArrayList<>(List.of(infoResidual)));
+
+        when(estadisticaWidgetRepository.findByAppIdAndTitol(1L, "Un Indicador Rol Residual")).thenReturn(null);
+
+        ReflectionTestUtils.invokeMethod(dashboardImportHelper, "importWidget", grafic, Collections.emptyList());
+
+        assertThat(infoResidual.getRol()).isNull();
     }
 }
 

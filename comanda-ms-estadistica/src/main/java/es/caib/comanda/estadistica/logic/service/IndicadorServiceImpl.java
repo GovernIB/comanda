@@ -20,11 +20,14 @@ import es.caib.comanda.base.config.BaseConfig;
 import es.caib.comanda.estadistica.logic.helper.DashboardPermisosHelper;
 import es.caib.comanda.estadistica.logic.helper.EstadisticaHelper;
 import es.caib.comanda.ms.logic.helper.AuthenticationHelper;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 
 import javax.annotation.PostConstruct;
 import javax.persistence.criteria.Predicate;
@@ -64,11 +67,33 @@ public class IndicadorServiceImpl extends BaseMutableResourceService<Indicador, 
     private final EstadisticaHelper estadisticaHelper;
     private final AuthenticationHelper authenticationHelper;
     private final DashboardPermisosHelper dashboardPermisosHelper;
+    private final CacheHelper cacheHelper;
 
     @PostConstruct
     public void init() {
         register(Indicador.COPIAR_ENTORN_ACTION, new CopiarIndicadorEntornAction());
         register(Indicador.ACTION_SINCRONITZAR_CATALEG, new SincronitzarCatalegActionExecutor());
+    }
+
+    @Override
+    protected void afterCreateSave(IndicadorEntity entity, Indicador resource, Map<String, AnswerRequiredException.AnswerValue> answers, boolean anyOrderChanged) {
+        evictWidgetCache();
+    }
+
+    @Override
+    protected void afterUpdateSave(IndicadorEntity entity, Indicador resource, Map<String, AnswerRequiredException.AnswerValue> answers, boolean anyOrderChanged) {
+        evictWidgetCache();
+    }
+
+    @Override
+    protected void afterDelete(IndicadorEntity entity, Map<String, AnswerRequiredException.AnswerValue> answers) {
+        evictWidgetCache();
+    }
+
+    private void evictWidgetCache() {
+        if (cacheHelper != null) {
+            cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
+        }
     }
 
 	@Override
@@ -214,6 +239,7 @@ public class IndicadorServiceImpl extends BaseMutableResourceService<Indicador, 
                 indicadorFormulaTermeRepository.save(nouTerme);
             }
 
+            evictWidgetCache();
             return null;
         }
 

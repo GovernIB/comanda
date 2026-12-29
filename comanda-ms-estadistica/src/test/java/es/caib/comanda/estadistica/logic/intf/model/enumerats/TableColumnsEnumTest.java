@@ -22,9 +22,9 @@ class TableColumnsEnumTest {
     }
 
     @Test
-    @DisplayName("isIgnoraDiesSenseDades: només per MAX, MIN, INITIAL, FINAL i DIFFERENCE")
+    @DisplayName("isIgnoraDiesSenseDades: només per AVERAGE, MAX, MIN, INITIAL, FINAL i DIFFERENCE")
     void isIgnoraDiesSenseDades() {
-        Set<TableColumnsEnum> esperats = EnumSet.of(MAX, MIN, INITIAL, FINAL, DIFFERENCE);
+        Set<TableColumnsEnum> esperats = EnumSet.of(AVERAGE, MAX, MIN, INITIAL, FINAL, DIFFERENCE);
         for (TableColumnsEnum v : values()) {
             assertEquals(esperats.contains(v), v.isIgnoraDiesSenseDades(), v.name());
         }

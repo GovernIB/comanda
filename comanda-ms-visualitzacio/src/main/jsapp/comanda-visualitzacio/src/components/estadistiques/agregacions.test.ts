@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    aplicaTempsAgrupacioForGrafic,
     getHiddenAgregacioValuesForGrafic,
     getHiddenTipusDadesForGrafic,
     getPeriodLevel,
@@ -65,8 +66,21 @@ describe('agregacions', () => {
         expect(getHiddenAgregacioValuesForGrafic('BAR_CHART', 'UN_INDICADOR')).toEqual(['FIRST_SEEN', 'LAST_SEEN']);
         expect(getHiddenAgregacioValuesForGrafic('LINE_CHART', 'VARIS_INDICADORS')).toEqual(['FIRST_SEEN', 'LAST_SEEN']);
         expect(getHiddenAgregacioValuesForGrafic('PIE_CHART', 'VARIS_INDICADORS')).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'DIFFERENCE']);
-        expect(getHiddenAgregacioValuesForGrafic('GAUGE_CHART', 'UN_INDICADOR')).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'DIFFERENCE']);
+        expect(getHiddenAgregacioValuesForGrafic('GAUGE_CHART', 'UN_INDICADOR')).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'DIFFERENCE', 'PERCENTAGE']);
         expect(getHiddenAgregacioValuesForGrafic('BAR_CHART', 'DOS_INDICADORS')).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'PERCENTAGE']);
         expect(getHiddenAgregacioValuesForGrafic('GAUGE_CHART', 'DOS_INDICADORS')).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'DIFFERENCE', 'PERCENTAGE']);
+        expect(getHiddenAgregacioValuesForGrafic('BAR_CHART', 'UN_INDICADOR', 'DIA', false)).toEqual(['FIRST_SEEN', 'LAST_SEEN', 'DIFFERENCE']);
+        expect(getHiddenAgregacioValuesForGrafic('BAR_CHART', 'UN_INDICADOR', 'SETMANA', false)).toEqual(['FIRST_SEEN', 'LAST_SEEN']);
+        expect(getHiddenAgregacioValuesForGrafic('BAR_CHART', 'UN_INDICADOR_AMB_DESCOMPOSICIO', 'DIA', true)).toEqual(['FIRST_SEEN', 'LAST_SEEN']);
+    });
+
+    it('aplicaTempsAgrupacioForGrafic_retornaFalsePerGaugePieIAgruparPerDimensio', () => {
+        expect(aplicaTempsAgrupacioForGrafic('GAUGE_CHART', 'UN_INDICADOR', false)).toBe(false);
+        expect(aplicaTempsAgrupacioForGrafic('GAUGE_CHART', 'DOS_INDICADORS', false)).toBe(false);
+        expect(aplicaTempsAgrupacioForGrafic('PIE_CHART', 'VARIS_INDICADORS', false)).toBe(false);
+        expect(aplicaTempsAgrupacioForGrafic('PIE_CHART', 'UN_INDICADOR_AMB_DESCOMPOSICIO', false)).toBe(false);
+        expect(aplicaTempsAgrupacioForGrafic('BAR_CHART', 'UN_INDICADOR_AMB_DESCOMPOSICIO', true)).toBe(false);
+        expect(aplicaTempsAgrupacioForGrafic('BAR_CHART', 'UN_INDICADOR_AMB_DESCOMPOSICIO', false)).toBe(true);
+        expect(aplicaTempsAgrupacioForGrafic('LINE_CHART', 'UN_INDICADOR', false)).toBe(true);
     });
 });

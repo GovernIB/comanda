@@ -18,9 +18,12 @@ import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaTaulaWidgetE
 import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaWidgetEntity;
 import es.caib.comanda.estadistica.persist.repository.IndicadorFormulaTermeRepository;
 import es.caib.comanda.estadistica.persist.repository.IndicadorRepository;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -49,6 +52,7 @@ public class IndicadorExportHelper {
     private final DashboardExportMapper dashboardExportMapper;
     private final IndicadorRepository indicadorRepository;
     private final IndicadorFormulaTermeRepository indicadorFormulaTermeRepository;
+    private final CacheHelper cacheHelper;
 
     // ============================================================================
     // EXPORT
@@ -127,14 +131,19 @@ public class IndicadorExportHelper {
         importIndicadorFormula(null, indicadorExport, Collections.emptyList(), null);
     }
 
+    private static String buildRemappedKey(String entornCodi, String appCodi, String codi) {
+        return (entornCodi != null ? entornCodi : "") + "|" + (appCodi != null ? appCodi : "") + "|" + codi;
+    }
+
     private void importIndicadorFormula(
             DashboardExport dashboard,
             IndicadorExport indicadorExport,
             List<Conflict> conflicts,
             Map<String, String> remappedCodis) {
         String originalCodi = indicadorExport.getCodi();
-        if (remappedCodis != null && remappedCodis.containsKey(originalCodi)) {
-            String targetCodi = remappedCodis.get(originalCodi);
+        String remappedKey = buildRemappedKey(indicadorExport.getEntornCodi(), indicadorExport.getAppCodi(), originalCodi);
+        if (remappedCodis != null && remappedCodis.containsKey(remappedKey)) {
+            String targetCodi = remappedCodis.get(remappedKey);
             if (!Objects.equals(originalCodi, targetCodi)) {
                 updateDashboardWidgetsIndicadorCodi(dashboard, originalCodi, targetCodi);
                 indicadorExport.setCodi(targetCodi);
@@ -155,7 +164,7 @@ public class IndicadorExportHelper {
 
         Conflict conflict = findConflict(indicadorExport.getNom(), originalCodi, entornAppId, appId, conflicts);
 
-        if (conflict != null) {
+        if (conflict != null && conflict.getOverwrite() != null) {
             switch (conflict.getOverwrite()) {
                 case EMPRAR_EXISTENT:
                     IndicadorEntity existing = indicadorRepository
@@ -163,7 +172,7 @@ public class IndicadorExportHelper {
                             .orElse(null);
                     if (existing != null) {
                         if (remappedCodis != null) {
-                            remappedCodis.put(originalCodi, originalCodi);
+                            remappedCodis.put(remappedKey, originalCodi);
                         }
                     }
                     return;
@@ -173,7 +182,7 @@ public class IndicadorExportHelper {
                             .orElse(null);
                     if (existent != null) {
                         if (remappedCodis != null) {
-                            remappedCodis.put(originalCodi, originalCodi);
+                            remappedCodis.put(remappedKey, originalCodi);
                         }
                         updateIndicadorEntityFromExport(existent, indicadorExport, entornAppId);
                         indicadorRepository.save(existent);
@@ -187,6 +196,9 @@ public class IndicadorExportHelper {
                             existent.getFormula().clear();
                         }
                         saveFormulaTermes(existent, indicadorExport.getFormula(), entornAppId);
+                        if (cacheHelper != null) {
+                            cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
+                        }
                         return;
                     }
                     break;
@@ -200,12 +212,12 @@ public class IndicadorExportHelper {
                     .orElse(null);
             if (existing != null) {
                 if (remappedCodis != null) {
-                    remappedCodis.put(originalCodi, originalCodi);
+                    remappedCodis.put(remappedKey, originalCodi);
                 }
                 return;
             }
             if (remappedCodis != null) {
-                remappedCodis.put(originalCodi, originalCodi);
+                remappedCodis.put(remappedKey, originalCodi);
             }
         }
 
@@ -214,6 +226,9 @@ public class IndicadorExportHelper {
         updateIndicadorEntityFromExport(indicador, indicadorExport, entornAppId);
         indicadorRepository.save(indicador);
         saveFormulaTermes(indicador, indicadorExport.getFormula(), entornAppId);
+        if (cacheHelper != null) {
+            cacheHelper.evictCache(DASHBOARD_WIDGET_CACHE);
+        }
     }
 
     private void updateIndicadorEntityFromExport(

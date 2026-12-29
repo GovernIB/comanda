@@ -72,6 +72,12 @@ vi.mock('reactlib', () => ({
             <button type="button" onClick={() => onChange?.(`changed:${name}`)}>
                 {`change:${name}`}
             </button>
+            <button type="button" onClick={() => onChange?.('SUM')}>
+                {`set-sum:${name}`}
+            </button>
+            <button type="button" onClick={() => onChange?.('MAX')}>
+                {`set-max:${name}`}
+            </button>
             <button type="button" onClick={() => componentProps?.onBlur?.()}>
                 {`blur:${name}`}
             </button>
@@ -252,5 +258,35 @@ describe('ColumnesTable', () => {
             'data-hidden-enum-values',
             'MES,TRIMESTRE,ANY'
         );
+    });
+
+    it('ColumnesTable_enCanviarAgregacioSenseUnitat_netejaUnitatAgregacioResidual', () => {
+        mocks.useFormContextMock.mockReturnValue({
+            data: { aplicacio: { id: 7 }, columnes: [{ agregacio: 'AVERAGE', unitatAgregacio: 'MES' }] },
+            apiRef: { current: { setFieldValue: mocks.setFieldValueMock } },
+            fields: [],
+            fieldErrors: [],
+        });
+
+        render(
+            <ColumnesTable
+                name="columnes"
+                mostrarUnitat={true}
+                onChange={mocks.onChangeMock}
+                value={[{ indicador: { id: 1 }, titol: 'Columna 1', agregacio: 'AVERAGE', unitatAgregacio: 'MES' }]}
+            />
+        );
+
+        // Canviar d'AVERAGE a MAX (admet unitat) conserva unitatAgregacio
+        fireEvent.click(screen.getByRole('button', { name: 'set-max:columnes.0.agregacio' }));
+        expect(mocks.setFieldValueMock).toHaveBeenLastCalledWith('columnes', [
+            { indicador: { id: 1 }, titol: 'Columna 1', agregacio: 'MAX', unitatAgregacio: 'MES' },
+        ]);
+
+        // Canviar de MAX a SUM (no admet unitat) elimina unitatAgregacio residual
+        fireEvent.click(screen.getByRole('button', { name: 'set-sum:columnes.0.agregacio' }));
+        expect(mocks.setFieldValueMock).toHaveBeenLastCalledWith('columnes', [
+            { indicador: { id: 1 }, titol: 'Columna 1', agregacio: 'SUM' },
+        ]);
     });
 });

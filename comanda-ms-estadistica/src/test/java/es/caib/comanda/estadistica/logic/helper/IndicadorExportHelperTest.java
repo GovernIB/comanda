@@ -19,7 +19,10 @@ import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaSimpleWidget
 import es.caib.comanda.estadistica.persist.entity.widget.EstadisticaTaulaWidgetEntity;
 import es.caib.comanda.estadistica.persist.repository.IndicadorFormulaTermeRepository;
 import es.caib.comanda.estadistica.persist.repository.IndicadorRepository;
+import es.caib.comanda.ms.logic.helper.CacheHelper;
 import org.junit.jupiter.api.DisplayName;
+
+import static es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -46,6 +49,7 @@ class IndicadorExportHelperTest {
     @Mock private DashboardExportMapper dashboardExportMapper;
     @Mock private IndicadorRepository indicadorRepository;
     @Mock private IndicadorFormulaTermeRepository indicadorFormulaTermeRepository;
+    @Mock private CacheHelper cacheHelper;
 
     @InjectMocks
     private IndicadorExportHelper indicadorExportHelper;
@@ -207,6 +211,7 @@ class IndicadorExportHelperTest {
         verify(indicadorFormulaTermeRepository).save(termeCaptor.capture());
         assertThat(termeCaptor.getValue().getIndicadorComponent()).isSameAs(component);
         assertThat(termeCaptor.getValue().getOperador()).isEqualTo(OperadorFormulaEnum.SUMA);
+        verify(cacheHelper).evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
     }
 
     @Test
@@ -261,7 +266,7 @@ class IndicadorExportHelperTest {
         Map<String, String> remappedCodis = new HashMap<>();
         indicadorExportHelper.importIndicadorsFormula(dashboard, List.of(conflict), remappedCodis);
 
-        assertThat(remappedCodis).containsEntry("FORM_OLD", "FORM_OLD");
+        assertThat(remappedCodis).containsEntry("ENT|APP|FORM_OLD", "FORM_OLD");
         assertThat(simpleWidget.getIndicadorInfo().getIndicadorCodi()).isEqualTo("FORM_OLD");
         assertThat(graficWidget.getIndicadorInfo().getIndicadorCodi()).isEqualTo("FORM_OLD");
         assertThat(graficWidget.getIndicadorsInfo().get(0).getIndicadorCodi()).isEqualTo("FORM_OLD");
@@ -314,7 +319,7 @@ class IndicadorExportHelperTest {
         Map<String, String> remappedCodis = new HashMap<>();
         indicadorExportHelper.importIndicadorsFormula(dashboard, List.of(conflict), remappedCodis);
 
-        assertThat(remappedCodis).containsEntry("FORM_OLD", "FORM_OLD");
+        assertThat(remappedCodis).containsEntry("ENT|APP|FORM_OLD", "FORM_OLD");
         assertThat(simpleWidget.getIndicadorInfo().getIndicadorCodi()).isEqualTo("FORM_OLD");
 
         verify(indicadorFormulaTermeRepository).deleteAll(List.of(oldTerme));
@@ -350,6 +355,7 @@ class IndicadorExportHelperTest {
         indicadorExportHelper.importIndicadorsFormula(dashboard, List.of(conflict), new HashMap<>());
 
         verify(indicadorRepository).save(existent);
+        verify(cacheHelper).evictCache(DASHBOARD_WIDGET_CACHE);
         assertThat(existent.getNom()).isEqualTo("Total Comandes");
     }
 
@@ -378,6 +384,7 @@ class IndicadorExportHelperTest {
         indicadorExportHelper.importIndicadorsFormula(dashboard, List.of(conflict), new HashMap<>());
 
         verify(indicadorRepository, never()).save(any());
+        verify(cacheHelper, never()).evictCache(any());
         assertThat(existent.getNom()).isEqualTo("Total Comades");
     }
 
@@ -437,6 +444,48 @@ class IndicadorExportHelperTest {
         // Hauria d'haver aplicat EMPRAR_EXISTENT (no save) i no SOBRESCRIURE de l'altre entorn
         verify(indicadorRepository, never()).save(any());
         assertThat(existent.getNom()).isEqualTo("Total Comades");
+    }
+
+    @Test
+    @DisplayName("importIndicadorsFormula: mateix codi en dos entorns diferents crea la fórmula a tots dos entorns")
+    void importIndicadorsFormula_mateixCodiEnDosEntorns_creaATotsDosEntorns() {
+        IndicadorExport fEnt1 = IndicadorExport.builder()
+                .codi("FORM_SHARED").nom("Fórmula").entornCodi("ENT1").appCodi("APP")
+                .tipus(IndicadorTipus.FORMULA).build();
+        IndicadorExport fEnt2 = IndicadorExport.builder()
+                .codi("FORM_SHARED").nom("Fórmula").entornCodi("ENT2").appCodi("APP")
+                .tipus(IndicadorTipus.FORMULA).build();
+
+        DashboardExport d1 = new DashboardExport();
+        d1.setIndicadors(List.of(fEnt1));
+        DashboardExport d2 = new DashboardExport();
+        d2.setIndicadors(List.of(fEnt2));
+
+        Entorn ent1 = new Entorn();
+        org.springframework.test.util.ReflectionTestUtils.setField(ent1, "id", 1L);
+        Entorn ent2 = new Entorn();
+        org.springframework.test.util.ReflectionTestUtils.setField(ent2, "id", 2L);
+        App app = new App();
+        org.springframework.test.util.ReflectionTestUtils.setField(app, "id", 9L);
+        EntornApp ea1 = new EntornApp();
+        ea1.setId(10L);
+        EntornApp ea2 = new EntornApp();
+        ea2.setId(20L);
+
+        when(estadisticaClientHelper.entornByCodi("ENT1")).thenReturn(ent1);
+        when(estadisticaClientHelper.entornByCodi("ENT2")).thenReturn(ent2);
+        when(estadisticaClientHelper.appFindByCodi("APP")).thenReturn(app);
+        when(estadisticaClientHelper.entornAppFindByAppAndEntorn(9L, 1L)).thenReturn(ea1);
+        when(estadisticaClientHelper.entornAppFindByAppAndEntorn(9L, 2L)).thenReturn(ea2);
+        when(indicadorRepository.findByCodiAndEntornAppId("FORM_SHARED", 10L)).thenReturn(Optional.empty());
+        when(indicadorRepository.findByCodiAndEntornAppId("FORM_SHARED", 20L)).thenReturn(Optional.empty());
+
+        Map<String, String> remappedCodis = new HashMap<>();
+        indicadorExportHelper.importIndicadorsFormula(d1, Collections.emptyList(), remappedCodis);
+        indicadorExportHelper.importIndicadorsFormula(d2, Collections.emptyList(), remappedCodis);
+
+        verify(indicadorRepository, times(2)).save(any(IndicadorEntity.class));
+        assertThat(remappedCodis).containsKeys("ENT1|APP|FORM_SHARED", "ENT2|APP|FORM_SHARED");
     }
 
     private void mockEntornApp(String entornCodi, String appCodi, Long entornAppId) {

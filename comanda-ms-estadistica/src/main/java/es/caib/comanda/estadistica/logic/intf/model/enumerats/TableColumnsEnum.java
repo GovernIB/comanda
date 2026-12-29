@@ -53,6 +53,7 @@ public enum TableColumnsEnum {
     /** Agregacions que ignoren els dies sense dades. */
     public boolean isIgnoraDiesSenseDades() {
         switch (this) {
+            case AVERAGE:
             case MAX:
             case MIN:
             case INITIAL:

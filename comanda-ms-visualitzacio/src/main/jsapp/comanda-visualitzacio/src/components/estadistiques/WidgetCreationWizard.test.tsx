@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WidgetCreationWizard, isIndicatorsStepValid } from './WidgetCreationWizard';
+import { WidgetCreationWizard, isIndicatorsStepValid, isPeriodStepValid } from './WidgetCreationWizard';
 
 const mocks = vi.hoisted(() => ({
     temporalMessageShowMock: vi.fn(),
@@ -577,8 +577,40 @@ describe('isIndicatorsStepValid', () => {
         expect(isIndicatorsStepValid('GRAFIC', base)).toBe(true);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'SCATTER_CHART' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'HEATMAP_CHART' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'PIE_CHART', tipusDades: 'UN_INDICADOR' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            tipusGrafic: 'GAUGE_CHART',
+            tipusDades: 'VARIS_INDICADORS',
+            indicadorsInfo: [{ indicador: { id: 1 }, titol: 'A', agregacio: 'SUM' }],
+        })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            tipusGrafic: 'BAR_CHART',
+            tipusDades: 'DOS_INDICADORS',
+            indicadorMax: { id: 2 },
+            agregacioMax: 'SUM',
+            tipusValors: 'NUMERIC',
+        })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            tipusGrafic: 'SPARK_LINE_CHART',
+            tipusDades: 'VARIS_INDICADORS',
+            indicadorsInfo: [{ indicador: { id: 1 }, titol: 'A', agregacio: 'SUM' }],
+        })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'PIE_CHART', agregacio: 'DIFFERENCE' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'GAUGE_CHART', agregacio: 'DIFFERENCE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'BAR_CHART', tempsAgrupacio: 'DIA', agregacio: 'DIFFERENCE' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'BAR_CHART', tempsAgrupacio: 'SETMANA', agregacio: 'DIFFERENCE' })).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            ...base,
+            tipusDades: 'UN_INDICADOR_AMB_DESCOMPOSICIO',
+            descomposicioDimensio: { id: 2 },
+            tempsAgrupacio: 'DIA',
+            agruparPerDimensioDescomposicio: true,
+            agregacio: 'DIFFERENCE',
+        })).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tipusGrafic: 'GAUGE_CHART', agregacio: 'PERCENTAGE' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'FIRST_SEEN' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'AVERAGE', unitatAgregacio: 'MES', tempsAgrupacio: 'DIA' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'AVERAGE', unitatAgregacio: 'DIA', tempsAgrupacio: 'MES' })).toBe(true);
@@ -593,7 +625,7 @@ describe('isIndicatorsStepValid', () => {
         })).toBe(true);
     });
 
-    it('GRAFIC_DOS_INDICADORS_rebutjaPercentatgeIMesuraUnitatMax', () => {
+    it('GRAFIC_DOS_INDICADORS_rebutjaPercentatgeINoExigeixTempsAgrupacioNiRestringeixUnitatMax', () => {
         const base = {
             tipusGrafic: 'GAUGE_CHART',
             tipusDades: 'DOS_INDICADORS',
@@ -602,12 +634,16 @@ describe('isIndicatorsStepValid', () => {
             indicadorMax: { id: 2 },
             agregacioMax: 'SUM',
             tipusValors: 'PERCENTAGE',
-            tempsAgrupacio: 'DIA',
         };
         expect(isIndicatorsStepValid('GRAFIC', base)).toBe(true);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacio: 'PERCENTAGE' })).toBe(false);
         expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacioMax: 'PERCENTAGE' })).toBe(false);
-        expect(isIndicatorsStepValid('GRAFIC', { ...base, agregacioMax: 'MAX', unitatAgregacioMax: 'MES' })).toBe(false);
+        expect(isIndicatorsStepValid('GRAFIC', { ...base, tempsAgrupacio: 'DIA', agregacioMax: 'MAX', unitatAgregacioMax: 'MES' })).toBe(true);
+        expect(isIndicatorsStepValid('GRAFIC', {
+            tipusGrafic: 'PIE_CHART',
+            tipusDades: 'VARIS_INDICADORS',
+            indicadorsInfo: [{ indicador: { id: 1 }, titol: 'A', agregacio: 'MAX', unitatAgregacio: 'MES' }],
+        })).toBe(true);
     });
 
     it('GRAFIC_VARIS_INDICADORS_rebutjaBarrejaPercentatgeIUnitatSuperior', () => {
@@ -647,5 +683,78 @@ describe('isIndicatorsStepValid', () => {
         expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 1 })).toBe(false);
         expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 0, limitResultats: 0 })).toBe(false);
         expect(isIndicatorsStepValid('TAULA', { ...base, columnaOrdenacio: 0, limitResultats: -3 })).toBe(false);
+    });
+
+    it('isPeriodStepValid_validaPresetCountIRangsDePeriodeEspecific', () => {
+        expect(isPeriodStepValid({ periodeMode: 'PRESET', presetPeriode: 'DARRERS_7_DIES' })).toBe(true);
+        expect(isPeriodStepValid({ periodeMode: 'PRESET', presetPeriode: 'DARRERS_N_DIES' })).toBe(false);
+        expect(isPeriodStepValid({ periodeMode: 'PRESET', presetPeriode: 'DARRERS_N_DIES', presetCount: 0 })).toBe(false);
+        expect(isPeriodStepValid({ periodeMode: 'PRESET', presetPeriode: 'DARRERS_N_DIES', presetCount: 10 })).toBe(true);
+
+        const baseSpec = {
+            periodeMode: 'ABSOLUT',
+            absolutTipus: 'SPECIFIC_PERIOD_OF_YEAR',
+            absolutAnyReferencia: 'CURRENT_YEAR',
+            absolutPeriodeUnitat: 'MES',
+            absolutPeriodeInici: 1,
+            absolutPeriodeFi: 12,
+        };
+        expect(isPeriodStepValid(baseSpec)).toBe(true);
+        expect(isPeriodStepValid({ ...baseSpec, absolutPeriodeFi: 15 })).toBe(false);
+        expect(isPeriodStepValid({ ...baseSpec, absolutPeriodeInici: 6, absolutPeriodeFi: 3 })).toBe(false);
+        expect(isPeriodStepValid({ ...baseSpec, absolutPeriodeUnitat: 'TRIMESTRE', absolutPeriodeInici: 1, absolutPeriodeFi: 5 })).toBe(false);
+        expect(isPeriodStepValid({ ...baseSpec, absolutPeriodeUnitat: 'TRIMESTRE', absolutPeriodeInici: 1, absolutPeriodeFi: 4 })).toBe(true);
+
+        // DATE_RANGE invertit vs vàlid vs obert
+        expect(isPeriodStepValid({
+            periodeMode: 'ABSOLUT',
+            absolutTipus: 'DATE_RANGE',
+            absolutDataInici: '2026-06-15',
+            absolutDataFi: '2026-06-01',
+        })).toBe(false);
+        expect(isPeriodStepValid({
+            periodeMode: 'ABSOLUT',
+            absolutTipus: 'DATE_RANGE',
+            absolutDataInici: '2026-06-15',
+            absolutDataFi: '2026-06-15',
+        })).toBe(true);
+        expect(isPeriodStepValid({
+            periodeMode: 'ABSOLUT',
+            absolutTipus: 'DATE_RANGE',
+            absolutDataInici: '2026-06-15',
+        })).toBe(true);
+
+        // SETMANA 53: invàlid per a SPECIFIC_YEAR de 52 setmanes (2025), vàlid per a 2026 (53) i CURRENT_YEAR
+        expect(isPeriodStepValid({
+            ...baseSpec,
+            absolutAnyReferencia: 'SPECIFIC_YEAR',
+            absolutAnyValor: 2025,
+            absolutPeriodeUnitat: 'SETMANA',
+            absolutPeriodeInici: 1,
+            absolutPeriodeFi: 53,
+        })).toBe(false);
+        expect(isPeriodStepValid({
+            ...baseSpec,
+            absolutAnyReferencia: 'SPECIFIC_YEAR',
+            absolutAnyValor: 2025,
+            absolutPeriodeUnitat: 'SETMANA',
+            absolutPeriodeInici: 1,
+            absolutPeriodeFi: 52,
+        })).toBe(true);
+        expect(isPeriodStepValid({
+            ...baseSpec,
+            absolutAnyReferencia: 'SPECIFIC_YEAR',
+            absolutAnyValor: 2026,
+            absolutPeriodeUnitat: 'SETMANA',
+            absolutPeriodeInici: 1,
+            absolutPeriodeFi: 53,
+        })).toBe(true);
+        expect(isPeriodStepValid({
+            ...baseSpec,
+            absolutAnyReferencia: 'CURRENT_YEAR',
+            absolutPeriodeUnitat: 'SETMANA',
+            absolutPeriodeInici: 1,
+            absolutPeriodeFi: 53,
+        })).toBe(true);
     });
 });

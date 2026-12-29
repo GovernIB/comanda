@@ -33,6 +33,9 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     private static final String ORDRE_DIA_DATA = "data";
     /** Columnes per ordenar els dies quan la subconsulta interna és el calendari sintètic (gràfics). */
     private static final String ORDRE_DIA_CALENDARI = "anualitat, mes, dia";
+    /** Expressió SQL per obtenir l'any de setmana ISO a partir de {@code t.data} (sense alterar {@code t.anualitat}). */
+    private static final String ISO_ANUALITAT_EXPR = "TO_NUMBER(TO_CHAR(t.data, 'IYYY'))";
+    private static final String ISO_ANUALITAT_SELECT = ISO_ANUALITAT_EXPR + " AS iso_anualitat";
     /** Prefix de la columna de valor sense COALESCE quan conviu amb la mateixa columna amb COALESCE. */
     private static final String RAW_FETS = "raw_fets";
 
@@ -68,9 +71,9 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         PeriodeUnitat effectiveUnitat = resolveUnitat(indicadorAgregacio, null);
 
         // 2. Agrupació interna
-        String innerGroupingCols = getInnerGroupingColsForSingle(agregacio, effectiveUnitat);
-        String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "" : " GROUP BY " + innerGroupingCols;
+        String innerGroupingAliases = getInnerGroupingColsForSingle(agregacio, effectiveUnitat);
+        String innerSelectCols = innerGroupingAliases.isEmpty() ? "" : toInnerSelectCols(innerGroupingAliases) + ", ";
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "" : " GROUP BY " + toInnerGroupByCols(innerGroupingAliases);
 
         // 3. Càlculs (utilitzem effectiveUnitat per al sufix). Si l'indicador és una FORMULA, getSumIndicadorQuery
         // resol els seus termesFormula en lloc de cercar el codi de la fórmula directament al JSON de fets (on mai
@@ -87,11 +90,11 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     public String getGraficUnIndicadorQuery(Map<String, List<String>> dimensionsFiltre, IndicadorAgregacio indicadorAgregacio,
               PeriodeUnitat tempsAgregacio, SeguretatFiltreSql seguretat) {
         String queryConditions = generateDimensionConditions(dimensionsFiltre) + generateSecurityCondition(seguretat);
-        String innerGroupingCols = getChartInnerGroupingCols(indicadorAgregacio, tempsAgregacio);
-        String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "" : " GROUP BY " + innerGroupingCols;
+        String innerGroupingAliases = getChartInnerGroupingCols(indicadorAgregacio, tempsAgregacio);
+        String innerSelectExprs = toInnerSelectCols(innerGroupingAliases);
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "" : " GROUP BY " + toInnerGroupByCols(innerGroupingAliases);
 
-        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true).replace("t.", "");
+        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true);
         String queryAgrupacio = generateGraficAgrupacioConditions(tempsAgregacio);
 
         PeriodeUnitat effectiveUnitat = resolveChartUnitat(indicadorAgregacio, tempsAgregacio);
@@ -101,15 +104,14 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
 
         if (TableColumnsEnum.FIRST_SEEN.equals(indicadorAgregacio.getAgregacio()) ||
             TableColumnsEnum.LAST_SEEN.equals(indicadorAgregacio.getAgregacio())) {
-            String dataInnerCols = innerGroupingCols.isEmpty() ? "t.data" : innerGroupingCols + ", t.data";
+            String dataInnerAliases = innerGroupingAliases.isEmpty() ? "data" : innerGroupingAliases + ", data";
             return "SELECT " + queryAgrupacio + " AS agrupacio, " + outerSelect +
-                " FROM ( SELECT " + dataInnerCols + ", " + innerSumSelect +
-                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + dataInnerCols + ") " +
+                " FROM ( SELECT " + toInnerSelectCols(dataInnerAliases) + ", " + innerSumSelect +
+                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + toInnerGroupByCols(dataInnerAliases) + ") " +
                 " GROUP BY " + outerGroupingCols + " ORDER BY agrupacio";
         }
 
-        PeriodeUnitat innerUnitat = getChartInnerUnitat(indicadorAgregacio, tempsAgregacio);
-        String periodeCamps = innerGroupingCols.replace("t.", "");
+        String periodeCamps = innerGroupingAliases;
         String suffix = getIndicadorSuffix(indicadorAgregacio.getIndicadorCodi(), effectiveUnitat);
 
         return "SELECT " + queryAgrupacio + " AS agrupacio, " + outerSelect +
@@ -117,7 +119,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
             qualifyColumns("periodes", periodeCamps) + ", " +
             getCalendariValorColumn(realAgregacio, suffix) + " " +
             " FROM " + getPeriodesRangeQueryByCols(periodeCamps) + " periodes " +
-            " LEFT JOIN ( SELECT " + innerGroupingCols + ", " + innerSumSelect +
+            " LEFT JOIN ( SELECT " + innerSelectExprs + ", " + innerSumSelect +
             BASE_JOIN + BASE_WHERE + queryConditions + innerGroupBy +
             " ) agg ON " + getPeriodesJoinCondition("periodes", "agg", periodeCamps) +
             ") " +
@@ -132,11 +134,12 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         String queryDescomposicio = getDimensionValueQuery(dimensioDescomposicioCodi);
 
         // 2. Estructura d'agrupació
-        String innerGroupingCols = getChartInnerGroupingCols(indicadorAgregacio, tempsAgregacio);
-        String innerGroupBy = innerGroupingCols.isEmpty() ? " GROUP BY " + queryDescomposicio : " GROUP BY " + innerGroupingCols + ", " + queryDescomposicio;
-        String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
+        String innerGroupingAliases = getChartInnerGroupingCols(indicadorAgregacio, tempsAgregacio);
+        String innerSelectExprs = toInnerSelectCols(innerGroupingAliases);
+        String innerGroupByExprs = toInnerGroupByCols(innerGroupingAliases);
+        String innerGroupBy = innerGroupByExprs.isEmpty() ? " GROUP BY " + queryDescomposicio : " GROUP BY " + innerGroupByExprs + ", " + queryDescomposicio;
 
-        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true).replace("t.", "");
+        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true);
         String queryAgrupacio = generateGraficAgrupacioConditions(tempsAgregacio);
 
         // 3. Càlculs
@@ -149,10 +152,10 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         // 4. Assemblatge
         if (TableColumnsEnum.FIRST_SEEN.equals(indicadorAgregacio.getAgregacio()) ||
             TableColumnsEnum.LAST_SEEN.equals(indicadorAgregacio.getAgregacio())) {
-            String dataInnerCols = innerGroupingCols.isEmpty() ? "t.data" : innerGroupingCols + ", t.data";
+            String dataInnerAliases = innerGroupingAliases.isEmpty() ? "data" : innerGroupingAliases + ", data";
             return "SELECT " + queryAgrupacio + " AS agrupacio, descomposicio, " + outerSelect +
-                " FROM ( SELECT " + dataInnerCols + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
-                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + dataInnerCols + ", " + queryDescomposicio + ") " +
+                " FROM ( SELECT " + toInnerSelectCols(dataInnerAliases) + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
+                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + toInnerGroupByCols(dataInnerAliases) + ", " + queryDescomposicio + ") " +
                 " GROUP BY " + outerGroupingCols + ", descomposicio ORDER BY agrupacio, descomposicio";
         }
 
@@ -166,21 +169,20 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
             return "SELECT " + outerAgrupacio + " AS agrupacio, res.descomposicio AS descomposicio, res." + resultCol + " AS " + resultCol +
                 " FROM " + getPeriodesRangeQuery(tempsAgregacio) + " periodes " +
                 " LEFT JOIN ( SELECT " + outerGroupingCols + ", descomposicio, " + outerSelect +
-                " FROM ( SELECT " + innerGroupingCols + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
+                " FROM ( SELECT " + innerSelectExprs + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
                 BASE_JOIN + BASE_WHERE + queryConditions + innerGroupBy +
                 " ) agg GROUP BY " + outerGroupingCols + ", descomposicio ) res " +
                 " ON " + getPeriodesJoinCondition("periodes", "res", outerGroupingCols) +
                 " ORDER BY agrupacio, descomposicio";
         }
 
-        PeriodeUnitat innerUnitat = getChartInnerUnitat(indicadorAgregacio, tempsAgregacio);
-        String periodeCamps = innerGroupingCols.replace("t.", "");
+        String periodeCamps = innerGroupingAliases;
 
         return "SELECT " + queryAgrupacio + " AS agrupacio, descomposicio, " + outerSelect +
             " FROM ( SELECT " + qualifyColumns("periodes", periodeCamps) + ", descomposicio, " +
             getCalendariValorColumn(realAgregacio, suffix) + " " +
             " FROM " + getPeriodesRangeQueryByCols(periodeCamps) + " periodes " +
-            " LEFT JOIN ( SELECT " + innerGroupingCols + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
+            " LEFT JOIN ( SELECT " + innerSelectExprs + ", " + queryDescomposicio + " AS descomposicio, " + innerSumSelect +
             BASE_JOIN + BASE_WHERE + queryConditions + innerGroupBy +
             " ) agg ON " + getPeriodesJoinCondition("periodes", "agg", periodeCamps) +
             ") " +
@@ -194,17 +196,16 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         String queryConditions = generateDimensionConditions(dimensionsFiltre) + generateSecurityCondition(seguretat);
         String queryDescomposicio = getDimensionValueQuery(dimensioDescomposicioCodi);
 
-        // 2. Agregacions que requereixen pre-agregació temporal (MAX, MIN, INITIAL, FINAL, DIFFERENCE, AVERAGE, FIRST_SEEN, LAST_SEEN)
+        // 2. Agregacions que requereixen pre-agregació temporal (AVERAGE, MAX, MIN, INITIAL, FINAL, DIFFERENCE, FIRST_SEEN, LAST_SEEN)
         TableColumnsEnum agregacio = indicadorAgregacio.getAgregacio();
         if (ignoraDiesSenseDades(indicadorAgregacio)
-                || TableColumnsEnum.AVERAGE.equals(agregacio)
                 || TableColumnsEnum.FIRST_SEEN.equals(agregacio)
                 || TableColumnsEnum.LAST_SEEN.equals(agregacio)) {
             String indicadorCodi = indicadorAgregacio.getIndicadorCodi();
             PeriodeUnitat unitat = resolveUnitat(indicadorAgregacio, null);
-            String innerGroupingCols = getInnerGroupingCols(indicadorAgregacio);
-            String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
-            String innerGroupBy = innerGroupingCols.isEmpty() ? queryDescomposicio : innerGroupingCols + ", " + queryDescomposicio;
+            String innerGroupingAliases = getInnerGroupingCols(indicadorAgregacio);
+            String innerSelectCols = innerGroupingAliases.isEmpty() ? "" : toInnerSelectCols(innerGroupingAliases) + ", ";
+            String innerGroupBy = innerGroupingAliases.isEmpty() ? queryDescomposicio : toInnerGroupByCols(innerGroupingAliases) + ", " + queryDescomposicio;
             String innerSumSelect = getSumIndicadorQuery(indicadorAgregacio) + getIndicadorSuffix(indicadorCodi, unitat);
             String querySelect = getSimpleQuerySelect(agregacio, indicadorCodi, unitat, ORDRE_DIA_DATA);
             return "SELECT agrupacio, " + querySelect + " FROM ( SELECT " + innerSelectCols + queryDescomposicio + " AS agrupacio, " + innerSumSelect +
@@ -303,7 +304,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     }
 
     private List<String> buildUniqueResultAliases(List<IndicadorAgregacio> indicadors, PeriodeUnitat tempsAgregacio) {
-        Map<String, Integer> counts = new HashMap<>();
+        Set<String> usedLower = new HashSet<>();
         List<String> aliases = new ArrayList<>(indicadors.size());
         for (IndicadorAgregacio ind : indicadors) {
             TableColumnsEnum effectiveAgregacio = tempsAgregacio != null
@@ -313,11 +314,45 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
                 ? resolveChartUnitat(ind, tempsAgregacio)
                 : resolveUnitat(ind, null);
             String baseAlias = getResultAlias(effectiveAgregacio) + getIndicadorSuffix(ind.getIndicadorCodi(), effectiveUnitat);
-            int count = counts.merge(baseAlias, 1, Integer::sum);
-            String candidate = count == 1 ? baseAlias : baseAlias + "_" + count;
-            aliases.add(truncateIdentifier(candidate, MAX_IDENTIFIER_LENGTH));
+            String candidate = truncateIdentifier(baseAlias, MAX_IDENTIFIER_LENGTH);
+            int seq = 2;
+            while (usedLower.contains(candidate.toLowerCase(Locale.ROOT))) {
+                candidate = truncateIdentifier(baseAlias + "_" + seq++, MAX_IDENTIFIER_LENGTH);
+            }
+            usedLower.add(candidate.toLowerCase(Locale.ROOT));
+            aliases.add(candidate);
         }
         return aliases;
+    }
+
+    /**
+     * Construeix un mapa {@code indicadorCodi -> sufix SQL únic} per als àlies interns de subconsulta,
+     * evitant col·lisions quan dos codis d'indicador distints es sanegen o es trunquen al mateix identificador
+     * (p. ex. {@code ind-1} i {@code ind_1}, o {@code indA} i {@code inda} en SQL insensible a majúscules).
+     */
+    private static Map<String, String> buildUniqueInnerSuffixes(List<IndicadorAgregacio> indicadors, PeriodeUnitat unitat) {
+        Map<String, String> suffixes = new LinkedHashMap<>();
+        Set<String> usedLower = new HashSet<>();
+        int maxSuffixLen = MAX_IDENTIFIER_LENGTH - 24;
+        for (IndicadorAgregacio ind : indicadors) {
+            String codi = ind.getIndicadorCodi();
+            if (suffixes.containsKey(codi)) {
+                continue;
+            }
+            String baseSuffix = getIndicadorSuffix(codi, unitat);
+            String candidate = baseSuffix;
+            int seq = 2;
+            while (usedLower.contains(candidate.toLowerCase(Locale.ROOT))) {
+                String disambiguated = baseSuffix + "_" + seq++;
+                String stripped = disambiguated.startsWith("_") ? disambiguated.substring(1) : disambiguated;
+                candidate = disambiguated.length() > maxSuffixLen
+                    ? "_" + truncateIdentifier(stripped, maxSuffixLen - 1)
+                    : disambiguated;
+            }
+            usedLower.add(candidate.toLowerCase(Locale.ROOT));
+            suffixes.put(codi, candidate);
+        }
+        return suffixes;
     }
 
     private static String sanitizeIdentifierPart(String value) {
@@ -346,30 +381,46 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         if (u == null) return "";
 
         switch (u) {
-            case DIA: return "t.anualitat, t.trimestre, t.mes, t.setmana, t.dia";
-            case SETMANA: return "t.anualitat, t.setmana";
-            case MES: return "t.anualitat, t.trimestre, t.mes";
-            case TRIMESTRE: return "t.anualitat, t.trimestre";
-            case ANY: return "t.anualitat";
-            default: return "t.anualitat, t.trimestre, t.mes, t.setmana, t.dia";
+            case DIA: return "anualitat, iso_anualitat, trimestre, mes, setmana, dia";
+            case SETMANA: return "iso_anualitat, setmana";
+            case MES: return "anualitat, trimestre, mes";
+            case TRIMESTRE: return "anualitat, trimestre";
+            case ANY: return "anualitat";
+            default: return "anualitat, iso_anualitat, trimestre, mes, setmana, dia";
         }
+    }
+
+    private static String toInnerSelectCols(String aliasCols) {
+        if (aliasCols == null || aliasCols.isEmpty()) return "";
+        return Arrays.stream(aliasCols.split(",\\s*"))
+            .map(String::trim)
+            .map(c -> "iso_anualitat".equals(c) ? ISO_ANUALITAT_SELECT : "t." + c)
+            .collect(Collectors.joining(", "));
+    }
+
+    private static String toInnerGroupByCols(String aliasCols) {
+        if (aliasCols == null || aliasCols.isEmpty()) return "";
+        return Arrays.stream(aliasCols.split(",\\s*"))
+            .map(String::trim)
+            .map(c -> "iso_anualitat".equals(c) ? ISO_ANUALITAT_EXPR : "t." + c)
+            .collect(Collectors.joining(", "));
     }
 
     private String getInnerGroupingCols(IndicadorAgregacio ind) {
         if (ind.getAgregacio() == TableColumnsEnum.FIRST_SEEN || ind.getAgregacio() == TableColumnsEnum.LAST_SEEN) {
-            return "t.data";
+            return "data";
         }
         if (ignoraDiesSenseDades(ind)) {
             // Noves agregacions: a nivell de dia s'agrupa per t.data (necessari per ordenar inicial/final)
             PeriodeUnitat unitat = resolveUnitat(ind, null);
-            return unitat == PeriodeUnitat.DIA ? "t.data" : getTimeGroupingColumns(unitat, false);
+            return unitat == PeriodeUnitat.DIA ? "data" : getTimeGroupingColumns(unitat, false);
         }
         return getTimeGroupingColumns(ind.getUnitatAgregacio(), false);
     }
 
     private String getInnerGroupingColsForSingle(TableColumnsEnum agregacio, PeriodeUnitat unitatAgregacio) {
         if (agregacio == TableColumnsEnum.FIRST_SEEN || agregacio == TableColumnsEnum.LAST_SEEN || unitatAgregacio == PeriodeUnitat.DIA) {
-            return "t.data";
+            return "data";
         }
         return getTimeGroupingColumns(unitatAgregacio, false);
     }
@@ -378,10 +429,13 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         PeriodeUnitat innerUnitat = getChartInnerUnitat(ind, defaultTemps);
         if (innerUnitat == PeriodeUnitat.SETMANA) {
             if (defaultTemps == PeriodeUnitat.MES) {
-                return "t.anualitat, t.trimestre, t.mes, t.setmana";
+                return "anualitat, iso_anualitat, trimestre, mes, setmana";
             }
             if (defaultTemps == PeriodeUnitat.TRIMESTRE) {
-                return "t.anualitat, t.trimestre, t.setmana";
+                return "anualitat, iso_anualitat, trimestre, setmana";
+            }
+            if (defaultTemps == PeriodeUnitat.ANY) {
+                return "anualitat, iso_anualitat, setmana";
             }
         }
         return getTimeGroupingColumns(innerUnitat, false);
@@ -400,7 +454,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
 
     private String getChartGroupingKey(IndicadorAgregacio ind, PeriodeUnitat defaultTemps) {
         if (ind.getAgregacio() == TableColumnsEnum.FIRST_SEEN || ind.getAgregacio() == TableColumnsEnum.LAST_SEEN) {
-            return "t.data";
+            return "data";
         }
         PeriodeUnitat unitat = getChartInnerUnitat(ind, defaultTemps);
         return getTimeGroupingColumns(unitat, false);
@@ -416,19 +470,20 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         PeriodeUnitat groupUnitat = resolveUnitat(indicadors.get(0), null);
 
         // 2. Agrupació interna
-        String innerGroupingCols = getInnerGroupingCols(indicadors.get(0));
-        String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "GROUP BY " + queryAgrupacio : "GROUP BY " + innerGroupingCols + ", " + queryAgrupacio;
+        String innerGroupingAliases = getInnerGroupingCols(indicadors.get(0));
+        String innerSelectCols = innerGroupingAliases.isEmpty() ? "" : toInnerSelectCols(innerGroupingAliases) + ", ";
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "GROUP BY " + queryAgrupacio : "GROUP BY " + toInnerGroupByCols(innerGroupingAliases) + ", " + queryAgrupacio;
 
         // 3. Càlculs
+        Map<String, String> innerSuffixes = buildUniqueInnerSuffixes(indicadors, groupUnitat);
         List<String> selectParts = new ArrayList<>(indicadors.size());
         for (int i = 0; i < indicadors.size(); i++) {
             IndicadorAgregacio ind = indicadors.get(i);
             selectParts.add(getSimpleQuerySelect(ind.getAgregacio(), ind.getIndicadorCodi(), groupUnitat, ORDRE_DIA_DATA,
-                "sum_fets" + getIndicadorSuffix(ind.getIndicadorCodi(), groupUnitat), uniqueAliases.get(i)));
+                "sum_fets" + innerSuffixes.get(ind.getIndicadorCodi()), uniqueAliases.get(i)));
         }
         String querySelect = String.join(", ", selectParts);
-        String subQuerySelects = getTaulaSubQuerySelects(indicadors, groupUnitat);
+        String subQuerySelects = getTaulaSubQuerySelects(indicadors, innerSuffixes);
 
         // 4. Assemblatge
         return "SELECT agrupacio, " + querySelect + " FROM ( SELECT " + innerSelectCols + queryAgrupacio + " AS agrupacio, " + subQuerySelects +
@@ -446,25 +501,26 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         PeriodeUnitat groupUnitat = resolveUnitat(indicadors.get(0), null);
 
         // 2. Agrupació interna
-        String innerGroupingCols = getInnerGroupingCols(indicadors.get(0));
-        String innerSelectCols = innerGroupingCols.isEmpty() ? "" : innerGroupingCols + ", ";
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "GROUP BY " + queryAgrupacio : "GROUP BY " + innerGroupingCols + ", " + queryAgrupacio;
+        String innerGroupingAliases = getInnerGroupingCols(indicadors.get(0));
+        String innerSelectCols = innerGroupingAliases.isEmpty() ? "" : toInnerSelectCols(innerGroupingAliases) + ", ";
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "GROUP BY " + queryAgrupacio : "GROUP BY " + toInnerGroupByCols(innerGroupingAliases) + ", " + queryAgrupacio;
 
         // 3. Càlculs
+        Map<String, String> innerSuffixes = buildUniqueInnerSuffixes(indicadors, groupUnitat);
         List<String> selectParts = new ArrayList<>(ordenOriginal.size());
         for (int i = 0; i < ordenOriginal.size(); i++) {
             IndicadorAgregacio ind = ordenOriginal.get(i);
             String alias = uniqueAliases.get(i);
             if (grupIndexSet.contains(i)) {
                 selectParts.add(getSimpleQuerySelect(ind.getAgregacio(), ind.getIndicadorCodi(), groupUnitat, ORDRE_DIA_DATA,
-                    "sum_fets" + getIndicadorSuffix(ind.getIndicadorCodi(), groupUnitat), alias));
+                    "sum_fets" + innerSuffixes.get(ind.getIndicadorCodi()), alias));
             } else {
                 selectParts.add(getTypedNull(ind.getAgregacio()) + " AS " + alias);
             }
         }
         String querySelect = String.join(", ", selectParts);
 
-        String subQuerySelects = getTaulaSubQuerySelects(indicadors, groupUnitat);
+        String subQuerySelects = getTaulaSubQuerySelects(indicadors, innerSuffixes);
 
         // 4. Assemblatge
         return "SELECT agrupacio, " + querySelect + " FROM ( SELECT " + innerSelectCols + queryAgrupacio + " AS agrupacio, " + subQuerySelects +
@@ -487,42 +543,43 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         // 1. Estructura base
         PeriodeUnitat groupUnitat = resolveChartUnitat(indicadors.get(0), tempsAgregacio);
         String queryAgrupacio = generateGraficAgrupacioConditions(tempsAgregacio);
-        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true).replace("t.", "");
+        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true);
 
         // 2. Agrupació interna
-        String innerGroupingCols = getChartInnerGroupingCols(indicadors.get(0), tempsAgregacio);
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "" : "GROUP BY " + innerGroupingCols;
+        String innerGroupingAliases = getChartInnerGroupingCols(indicadors.get(0), tempsAgregacio);
+        String innerSelectExprs = toInnerSelectCols(innerGroupingAliases);
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "" : "GROUP BY " + toInnerGroupByCols(innerGroupingAliases);
 
         // 3. Càlculs
+        Map<String, String> innerSuffixes = buildUniqueInnerSuffixes(indicadors, groupUnitat);
         List<String> selectParts = new ArrayList<>(indicadors.size());
         for (int i = 0; i < indicadors.size(); i++) {
             IndicadorAgregacio ind = indicadors.get(i);
             TableColumnsEnum realAgregacio = getRealGraficAgregacio(ind.getAgregacio(), ind.getUnitatAgregacio(), tempsAgregacio);
             selectParts.add(getSimpleQuerySelect(realAgregacio, ind.getIndicadorCodi(), groupUnitat, ORDRE_DIA_CALENDARI,
-                getCalendariValorColumnName(ind, indicadors, groupUnitat, tempsAgregacio), uniqueAliases.get(i)));
+                getCalendariValorColumnName(ind, indicadors, innerSuffixes, tempsAgregacio), uniqueAliases.get(i)));
         }
         String querySelect = String.join(", ", selectParts);
 
-        String subQuerySelects = getTaulaSubQuerySelects(indicadors, groupUnitat);
+        String subQuerySelects = getTaulaSubQuerySelects(indicadors, innerSuffixes);
 
         // 4. Assemblatge
         boolean hasDataCols = indicadors.stream().anyMatch(ind -> TableColumnsEnum.FIRST_SEEN.equals(ind.getAgregacio()) || TableColumnsEnum.LAST_SEEN.equals(ind.getAgregacio()));
         if (hasDataCols) {
-            String dataInnerCols = innerGroupingCols.isEmpty() ? "t.data" : innerGroupingCols + ", t.data";
+            String dataInnerAliases = innerGroupingAliases.isEmpty() ? "data" : innerGroupingAliases + ", data";
             return "SELECT " + queryAgrupacio + " AS agrupacio, " + querySelect +
-                " FROM ( SELECT " + dataInnerCols + ", " + subQuerySelects +
-                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + dataInnerCols + ") " +
+                " FROM ( SELECT " + toInnerSelectCols(dataInnerAliases) + ", " + subQuerySelects +
+                BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + toInnerGroupByCols(dataInnerAliases) + ") " +
                 " GROUP BY " + outerGroupingCols + " ORDER BY agrupacio";
         }
 
-        PeriodeUnitat innerUnitat = getChartInnerUnitat(indicadors.get(0), tempsAgregacio);
-        String periodeCamps = innerGroupingCols.replace("t.", "");
-        String coalesceCols = getTaulaSubQueryCoalesceColumns(indicadors, groupUnitat, tempsAgregacio);
+        String periodeCamps = innerGroupingAliases;
+        String coalesceCols = getTaulaSubQueryCoalesceColumns(indicadors, innerSuffixes, tempsAgregacio);
 
         return "SELECT " + queryAgrupacio + " AS agrupacio, " + querySelect +
             " FROM ( SELECT " + qualifyColumns("periodes", periodeCamps) + ", " + coalesceCols +
             " FROM " + getPeriodesRangeQueryByCols(periodeCamps) + " periodes " +
-            " LEFT JOIN ( SELECT " + innerGroupingCols + ", " + subQuerySelects +
+            " LEFT JOIN ( SELECT " + innerSelectExprs + ", " + subQuerySelects +
             BASE_JOIN + BASE_WHERE + queryConditions + " " + innerGroupBy +
             " ) agg ON " + getPeriodesJoinCondition("periodes", "agg", periodeCamps) +
             ") " +
@@ -536,15 +593,17 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         Set<Integer> grupIndexSet = new HashSet<>(grupIndices);
 
         // 1. Estructura base
-        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true).replace("t.", "");
+        String outerGroupingCols = getTimeGroupingColumns(tempsAgregacio, true);
         String queryAgrupacio = generateGraficAgrupacioConditions(tempsAgregacio);
         PeriodeUnitat groupUnitat = resolveChartUnitat(indicadors.get(0), tempsAgregacio);
 
         // 2. Agrupació interna
-        String innerGroupingCols = getChartInnerGroupingCols(indicadors.get(0), tempsAgregacio);
-        String innerGroupBy = innerGroupingCols.isEmpty() ? "" : "GROUP BY " + innerGroupingCols;
+        String innerGroupingAliases = getChartInnerGroupingCols(indicadors.get(0), tempsAgregacio);
+        String innerSelectExprs = toInnerSelectCols(innerGroupingAliases);
+        String innerGroupBy = innerGroupingAliases.isEmpty() ? "" : "GROUP BY " + toInnerGroupByCols(innerGroupingAliases);
 
         // 3. Càlculs
+        Map<String, String> innerSuffixes = buildUniqueInnerSuffixes(indicadors, groupUnitat);
         List<String> selectParts = new ArrayList<>(ordenOriginal.size());
         for (int i = 0; i < ordenOriginal.size(); i++) {
             IndicadorAgregacio ind = ordenOriginal.get(i);
@@ -552,32 +611,31 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
             String alias = uniqueAliases.get(i);
             if (grupIndexSet.contains(i)) {
                 selectParts.add(getSimpleQuerySelect(realAgregacio, ind.getIndicadorCodi(), groupUnitat, ORDRE_DIA_CALENDARI,
-                    getCalendariValorColumnName(ind, indicadors, groupUnitat, tempsAgregacio), alias));
+                    getCalendariValorColumnName(ind, indicadors, innerSuffixes, tempsAgregacio), alias));
             } else {
                 selectParts.add(getTypedNull(realAgregacio) + " AS " + alias);
             }
         }
         String querySelect = String.join(", ", selectParts);
 
-        String subQuerySelects = getTaulaSubQuerySelects(indicadors, groupUnitat);
+        String subQuerySelects = getTaulaSubQuerySelects(indicadors, innerSuffixes);
 
         // 4. Assemblatge
         boolean hasDataCols = indicadors.stream().anyMatch(ind -> TableColumnsEnum.FIRST_SEEN.equals(ind.getAgregacio()) || TableColumnsEnum.LAST_SEEN.equals(ind.getAgregacio()));
         if (hasDataCols) {
-            String dataInnerCols = innerGroupingCols.isEmpty() ? "t.data" : innerGroupingCols + ", t.data";
+            String dataInnerAliases = innerGroupingAliases.isEmpty() ? "data" : innerGroupingAliases + ", data";
             return "SELECT " + queryAgrupacio + " AS agrupacio, " + querySelect +
-                " FROM ( SELECT " + dataInnerCols + ", " + subQuerySelects + BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + dataInnerCols + ") " +
+                " FROM ( SELECT " + toInnerSelectCols(dataInnerAliases) + ", " + subQuerySelects + BASE_JOIN + BASE_WHERE + queryConditions + " GROUP BY " + toInnerGroupByCols(dataInnerAliases) + ") " +
                 " GROUP BY " + outerGroupingCols;
         }
 
-        PeriodeUnitat innerUnitat = getChartInnerUnitat(indicadors.get(0), tempsAgregacio);
-        String periodeCamps = innerGroupingCols.replace("t.", "");
-        String coalesceCols = getTaulaSubQueryCoalesceColumns(indicadors, groupUnitat, tempsAgregacio);
+        String periodeCamps = innerGroupingAliases;
+        String coalesceCols = getTaulaSubQueryCoalesceColumns(indicadors, innerSuffixes, tempsAgregacio);
 
         return "SELECT " + queryAgrupacio + " AS agrupacio, " + querySelect +
             " FROM ( SELECT " + qualifyColumns("periodes", periodeCamps) + ", " + coalesceCols +
             " FROM " + getPeriodesRangeQueryByCols(periodeCamps) + " periodes " +
-            " LEFT JOIN ( SELECT " + innerGroupingCols + ", " + subQuerySelects +
+            " LEFT JOIN ( SELECT " + innerSelectExprs + ", " + subQuerySelects +
             BASE_JOIN + BASE_WHERE + queryConditions + " " + innerGroupBy +
             " ) agg ON " + getPeriodesJoinCondition("periodes", "agg", periodeCamps) +
             ") " +
@@ -593,18 +651,18 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     }
 
     /**
-     * Genera les columnes de valor de la subconsulta del calendari sintètic. Per a les agregacions existents
-     * s'envolten amb COALESCE(..., 0) per garantir que els períodes sense dades mostrin 0 en lloc de NULL; per a les
-     * que ignoren els dies sense dades (MAX, MIN, INITIAL, FINAL, DIFFERENCE) es deixa el NULL del LEFT JOIN. Es
-     * decideix per indicador: si un mateix indicador necessita totes dues variants, la columna sense COALESCE
-     * s'anomena raw_fets.
+     * Genera les columnes de valor de la subconsulta del calendari sintètic. Per a les agregacions additives (SUM,
+     * PERCENTAGE) s'envolten amb COALESCE(..., 0) per garantir que els períodes sense dades mostrin 0 en lloc de NULL;
+     * per a les que ignoren els dies sense dades (AVERAGE, MAX, MIN, INITIAL, FINAL, DIFFERENCE) es deixa el NULL del
+     * LEFT JOIN. Es decideix per indicador: si un mateix indicador necessita totes dues variants, la columna sense
+     * COALESCE s'anomena raw_fets.
      */
-    private String getTaulaSubQueryCoalesceColumns(List<IndicadorAgregacio> indicadorsAgregacio, PeriodeUnitat unitatParaSuffix, PeriodeUnitat tempsAgregacio) {
+    private String getTaulaSubQueryCoalesceColumns(List<IndicadorAgregacio> indicadorsAgregacio, Map<String, String> innerSuffixes, PeriodeUnitat tempsAgregacio) {
         Map<String, List<IndicadorAgregacio>> perCodi = new LinkedHashMap<>();
         indicadorsAgregacio.forEach(ind -> perCodi.computeIfAbsent(ind.getIndicadorCodi(), k -> new ArrayList<>()).add(ind));
         return perCodi.values().stream()
             .map(grup -> {
-                String suffix = getIndicadorSuffix(grup.get(0).getIndicadorCodi(), unitatParaSuffix);
+                String suffix = innerSuffixes.get(grup.get(0).getIndicadorCodi());
                 boolean ambCoalesce = grup.stream().anyMatch(ind -> !ignoraDiesSenseDades(getRealGraficAgregacio(ind.getAgregacio(), ind.getUnitatAgregacio(), tempsAgregacio)));
                 boolean senseCoalesce = grup.stream().anyMatch(ind -> ignoraDiesSenseDades(getRealGraficAgregacio(ind.getAgregacio(), ind.getUnitatAgregacio(), tempsAgregacio)));
                 List<String> columnes = new ArrayList<>();
@@ -623,8 +681,8 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
      * Nom de la columna de valor (sense sufix) que ha de llegir la consulta externa per a un indicador d'un grup
      * que passa pel calendari sintètic (vegeu {@link #getTaulaSubQueryCoalesceColumns}).
      */
-    private String getCalendariValorColumnName(IndicadorAgregacio ind, List<IndicadorAgregacio> grup, PeriodeUnitat unitat, PeriodeUnitat tempsAgregacio) {
-        String suffix = getIndicadorSuffix(ind.getIndicadorCodi(), unitat);
+    private String getCalendariValorColumnName(IndicadorAgregacio ind, List<IndicadorAgregacio> grup, Map<String, String> innerSuffixes, PeriodeUnitat tempsAgregacio) {
+        String suffix = innerSuffixes.get(ind.getIndicadorCodi());
         TableColumnsEnum realAgregacio = getRealGraficAgregacio(ind.getAgregacio(), ind.getUnitatAgregacio(), tempsAgregacio);
         if (ignoraDiesSenseDades(realAgregacio) && grup.stream().anyMatch(altre ->
                 Objects.equals(altre.getIndicadorCodi(), ind.getIndicadorCodi())
@@ -645,11 +703,11 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     // UTILS DE FORMAT I SELECT
     // ====================================================================================
 
-    private String getTaulaSubQuerySelects(List<IndicadorAgregacio> indicadorsAgregacio, PeriodeUnitat unitatParaSuffix) {
+    private String getTaulaSubQuerySelects(List<IndicadorAgregacio> indicadorsAgregacio, Map<String, String> innerSuffixes) {
         Map<String, IndicadorAgregacio> unics = new LinkedHashMap<>();
         indicadorsAgregacio.forEach(ind -> unics.putIfAbsent(ind.getIndicadorCodi(), ind));
         return unics.values().stream()
-            .map(ind -> getSumIndicadorQuery(ind) + getIndicadorSuffix(ind.getIndicadorCodi(), unitatParaSuffix))
+            .map(ind -> getSumIndicadorQuery(ind) + innerSuffixes.get(ind.getIndicadorCodi()))
             .collect(Collectors.joining(", "));
     }
 
@@ -707,7 +765,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     }
 
     private static String getSumIndicadorQuery(String indicadorCodi) {
-        return String.format(SUM_INDICADOR_TEMPLATE, indicadorCodi);
+        return String.format(SUM_INDICADOR_TEMPLATE, escapeOracleJsonPathKey(indicadorCodi));
     }
 
     /**
@@ -722,17 +780,17 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         }
         if (termes.size() == 1) {
             IndicadorFormulaTermeResolt terme = termes.get(0);
-            String expr = String.format(INDICADOR_VALUE_EXPR_TEMPLATE, terme.getIndicadorCodi());
+            String expr = String.format(INDICADOR_VALUE_EXPR_TEMPLATE, escapeOracleJsonPathKey(terme.getIndicadorCodi()));
             return " SUM(" + (OperadorFormulaEnum.RESTA.equals(terme.getOperador()) ? "- " + expr : expr) + ") AS sum_fets";
         }
         // Evitam la propagació de NULL quan una fila de fets només té alguns dels termes de la fórmula,
         // preservant NULL quan cap dels termes és present al fet (per no convertir fets aliens en 0).
         String notNullCondition = termes.stream()
-            .map(terme -> String.format(INDICADOR_VALUE_EXPR_TEMPLATE, terme.getIndicadorCodi()) + " IS NOT NULL")
+            .map(terme -> String.format(INDICADOR_VALUE_EXPR_TEMPLATE, escapeOracleJsonPathKey(terme.getIndicadorCodi())) + " IS NOT NULL")
             .collect(Collectors.joining(" OR "));
         String expressio = termes.stream()
             .map(terme -> (OperadorFormulaEnum.RESTA.equals(terme.getOperador()) ? "- " : "+ ")
-                + "COALESCE(" + String.format(INDICADOR_VALUE_EXPR_TEMPLATE, terme.getIndicadorCodi()) + ", 0)")
+                + "COALESCE(" + String.format(INDICADOR_VALUE_EXPR_TEMPLATE, escapeOracleJsonPathKey(terme.getIndicadorCodi())) + ", 0)")
             .collect(Collectors.joining(" "));
         if (expressio.startsWith("+ ")) {
             expressio = expressio.substring(2);
@@ -741,7 +799,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     }
 
     private static String getDimensionValueQuery(String dimensioCodi) {
-        return String.format(DIMENSION_VALUE_TEMPLATE, dimensioCodi);
+        return String.format(DIMENSION_VALUE_TEMPLATE, escapeOracleJsonPathKey(dimensioCodi));
     }
 
     static String generateDimensionConditions(Map<String, List<String>> dimensionsFiltre) {
@@ -749,7 +807,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         return dimensionsFiltre.entrySet().stream()
             .filter(entry -> entry.getKey() != null && entry.getValue() != null && !entry.getValue().isEmpty())
             .map(entry -> {
-                String codi = escapeSqlLiteral(entry.getKey());
+                String codi = entry.getKey();
                 List<String> valors = entry.getValue();
                 if (valors.size() == 1) {
                     return " AND " + getDimensionValueQuery(codi) + "= '" + escapeSqlLiteral(valors.get(0)) + "' ";
@@ -766,7 +824,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     private static String generateGraficAgrupacioConditions(String tableAlias, PeriodeUnitat tempsAgregacio) {
         String p = tableAlias != null && !tableAlias.isEmpty() ? tableAlias + "." : "";
         switch (tempsAgregacio) {
-            case SETMANA: return p + "anualitat || '/' || LPAD(" + p + "setmana, 2, '0')";
+            case SETMANA: return p + "iso_anualitat || '/' || LPAD(" + p + "setmana, 2, '0')";
             case MES: return p + "anualitat || '/' || LPAD(" + p + "mes, 2, '0')";
             case TRIMESTRE: return p + "anualitat || '/' || " + p + "trimestre";
             case ANY: return p + "anualitat";
@@ -786,12 +844,12 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
         }
     }
 
+    /**
+     * Conserva l'agregació original del gràfic sense degradar-la a SUM quan {@code unitatAgregacio > tempsAgregacio}:
+     * {@link #resolveChartUnitat} i {@link #getChartInnerUnitat} ja limiten la unitat efectiva a {@code tempsAgregacio},
+     * preservant així la semàntica de nuls ({@link TableColumnsEnum#isIgnoraDiesSenseDades()}) per a AVERAGE, MAX i MIN.
+     */
     private TableColumnsEnum getRealGraficAgregacio(TableColumnsEnum agregacio, PeriodeUnitat unitatAgregacio, PeriodeUnitat tempsAgregacio) {
-        if (agregacio != null && agregacio.isUnitatAgregacioPermesa() && unitatAgregacio != null && tempsAgregacio != null) {
-            if (getPeriodLevel(unitatAgregacio) > getPeriodLevel(tempsAgregacio)) {
-                return TableColumnsEnum.SUM;
-            }
-        }
         return agregacio;
     }
 
@@ -819,7 +877,7 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
      * Construye una cláusula IN para la seguridad, escapando los valores.
      */
     private static String buildSecurityInClause(String dimensioCodi, List<String> valors) {
-        return buildInClause(getDimensionValueQuery(escapeSqlLiteral(dimensioCodi)), valors);
+        return buildInClause(getDimensionValueQuery(dimensioCodi), valors);
     }
 
     /**
@@ -848,19 +906,48 @@ public class OracleFetRepositoryDialect implements FetRepositoryDialect {
     }
 
     /**
+     * Escapa una clau JSON per a la seva interpolació segura dins un path SQL/JSON d'Oracle ({@code '$."..."'}).
+     * Escapa barres invertides, cometes dobles i caràcters de control ASCII (RFC 8259 / ORA-40442) del path JSON,
+     * i finalment cometes simples del literal SQL.
+     */
+    private static String escapeOracleJsonPathKey(String key) {
+        if (key == null) return null;
+        StringBuilder sb = new StringBuilder(key.length() + 8);
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '"':  sb.append("\\\""); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return escapeSqlLiteral(sb.toString());
+    }
+
+    /**
      * Genera un calendari sintètic amb tots els períodes (dies) entre :dataInici i :dataFi.
      * S'agrupa per DISTINCT per evitar duplicats si hi ha salts, i extreu les columnes de temps
      * exactament com ho fa la taula com_est_temps.
      */
     private String getPeriodesRangeQuery(PeriodeUnitat unitat) {
-        return getPeriodesRangeQueryByCols(getTimeGroupingColumns(unitat, false).replace("t.", ""));
+        return getPeriodesRangeQueryByCols(getTimeGroupingColumns(unitat, false));
     }
 
     private String getPeriodesRangeQueryByCols(String cols) {
         return "(SELECT DISTINCT " + cols + " FROM (" +
-            "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
+            "SELECT EXTRACT(YEAR FROM d) AS anualitat, TO_NUMBER(TO_CHAR(d,'IYYY')) AS iso_anualitat, TO_NUMBER(TO_CHAR(d,'Q')) AS trimestre, " +
             "EXTRACT(MONTH FROM d) AS mes, TO_NUMBER(TO_CHAR(d,'IW')) AS setmana, EXTRACT(DAY FROM d) AS dia " +
-            "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
+            "FROM (SELECT :dataInici + LEVEL - 1 AS d FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1))" +
             ") cal)";
     }
 

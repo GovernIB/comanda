@@ -62,8 +62,9 @@ class EstadisticaTaulaWidgetHelperTest {
     @DisplayName("upsertColumnes: esborra i neteja columnes existents quan resource és null")
     void upsertColumnes_quanEntityTeColumnesIResourceEsNull_llavorsEsborraIClearIretorna() {
         // Arrange
+        IndicadorTaulaEntity existingCol = new IndicadorTaulaEntity();
         List<IndicadorTaulaEntity> existingColumns = new ArrayList<>();
-        existingColumns.add(new IndicadorTaulaEntity());
+        existingColumns.add(existingCol);
         entity.setColumnes(existingColumns);
         resource.setColumnes(null);
 
@@ -71,7 +72,8 @@ class EstadisticaTaulaWidgetHelperTest {
         estadisticaTaulaWidgetHelper.upsertColumnes(entity, resource);
 
         // Assert
-        verify(indicadorTaulaRepository, times(1)).deleteAll(existingColumns);
+        verify(indicadorTaulaRepository, times(1)).deleteAll(List.of(existingCol));
+        verify(indicadorTaulaRepository, times(1)).flush();
         assertThat(entity.getColumnes()).isEmpty();
         verify(indicadorTaulaRepository, never()).saveAll(any());
     }

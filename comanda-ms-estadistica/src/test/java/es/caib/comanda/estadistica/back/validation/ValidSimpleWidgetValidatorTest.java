@@ -3,6 +3,7 @@ package es.caib.comanda.estadistica.back.validation;
 import es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum;
 import es.caib.comanda.estadistica.logic.intf.model.periode.PeriodeUnitat;
 import es.caib.comanda.estadistica.logic.intf.model.widget.EstadisticaSimpleWidget;
+import es.caib.comanda.ms.logic.intf.model.ResourceReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,18 +53,23 @@ public class ValidSimpleWidgetValidatorTest {
                 .thenThrow(new org.springframework.context.NoSuchMessageException("mock"));
     }
 
+    private EstadisticaSimpleWidget createValidWidget(TableColumnsEnum tipusIndicador) {
+        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
+        widget.setIndicador(ResourceReference.toResourceReference(1L));
+        widget.setTipusIndicador(tipusIndicador);
+        return widget;
+    }
+
     @Test
     void testInvalidPercentageEnSimpleWidget() {
-        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
-        widget.setTipusIndicador(TableColumnsEnum.PERCENTAGE);
+        EstadisticaSimpleWidget widget = createValidWidget(TableColumnsEnum.PERCENTAGE);
 
         assertFalse(validator.isValid(widget, context));
     }
 
     @Test
     void testInvalidAverageSensePeriodeIndicador() {
-        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
-        widget.setTipusIndicador(TableColumnsEnum.AVERAGE);
+        EstadisticaSimpleWidget widget = createValidWidget(TableColumnsEnum.AVERAGE);
 
         assertFalse(validator.isValid(widget, context));
         org.mockito.Mockito.verify(context).buildConstraintViolationWithTemplate(ValidWidgetValidator.MSG_CAMP_OBLIGATORI);
@@ -71,8 +77,7 @@ public class ValidSimpleWidgetValidatorTest {
 
     @Test
     void testValidAverageAmbPeriodeIndicador() {
-        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
-        widget.setTipusIndicador(TableColumnsEnum.AVERAGE);
+        EstadisticaSimpleWidget widget = createValidWidget(TableColumnsEnum.AVERAGE);
         widget.setPeriodeIndicador(PeriodeUnitat.MES);
 
         assertTrue(validator.isValid(widget, context));
@@ -81,9 +86,29 @@ public class ValidSimpleWidgetValidatorTest {
     @ParameterizedTest
     @EnumSource(value = TableColumnsEnum.class, names = {"SUM", "MAX", "MIN", "INITIAL", "FINAL", "DIFFERENCE", "FIRST_SEEN", "LAST_SEEN"})
     void testValidNovesAgregacionsSensePeriodeIndicador(TableColumnsEnum agregacio) {
-        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
-        widget.setTipusIndicador(agregacio);
+        EstadisticaSimpleWidget widget = createValidWidget(agregacio);
 
         assertTrue(validator.isValid(widget, context));
+    }
+
+    @Test
+    void testInvalidIndicadorNull() {
+        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
+        widget.setTipusIndicador(TableColumnsEnum.SUM);
+
+        assertFalse(validator.isValid(widget, context));
+        org.mockito.Mockito.verify(context).buildConstraintViolationWithTemplate(ValidWidgetValidator.MSG_CAMP_OBLIGATORI);
+        org.mockito.Mockito.verify(builder).addNode("indicador");
+    }
+
+    @Test
+    void testInvalidIndicadorSenseId() {
+        EstadisticaSimpleWidget widget = new EstadisticaSimpleWidget();
+        widget.setIndicador(new ResourceReference<>());
+        widget.setTipusIndicador(TableColumnsEnum.SUM);
+
+        assertFalse(validator.isValid(widget, context));
+        org.mockito.Mockito.verify(context).buildConstraintViolationWithTemplate(ValidWidgetValidator.MSG_CAMP_OBLIGATORI);
+        org.mockito.Mockito.verify(builder).addNode("indicador");
     }
 }

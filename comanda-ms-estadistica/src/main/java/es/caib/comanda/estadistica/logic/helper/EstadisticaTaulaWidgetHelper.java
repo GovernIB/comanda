@@ -28,10 +28,11 @@ public class EstadisticaTaulaWidgetHelper {
 
     public void upsertColumnes(EstadisticaTaulaWidgetEntity entity, EstadisticaTaulaWidget resource) {
 
-        // Eliminar columnes existents
+        // Eliminar columnes existents (còpia defensiva + flush explícit abans del detach/merge del servei)
         if (entity.getColumnes() != null && !entity.getColumnes().isEmpty()) {
-            indicadorTaulaRepository.deleteAll(entity.getColumnes());
-            entity.getColumnes().clear();
+            indicadorTaulaRepository.deleteAll(new java.util.ArrayList<>(entity.getColumnes()));
+            replaceColumnes(entity, new java.util.ArrayList<>());
+            indicadorTaulaRepository.flush();
         }
 
         if (resource.getColumnes() == null) {
@@ -40,7 +41,7 @@ public class EstadisticaTaulaWidgetHelper {
 
         // Crear columnes noves
         var columnes = resource.getColumnes().stream()
-                .filter(columnaResource -> columnaResource.getIndicador() != null && columnaResource.getIndicador().getId() != null)
+                .filter(columnaResource -> columnaResource != null && columnaResource.getIndicador() != null && columnaResource.getIndicador().getId() != null)
                 .map(columnaResource -> {
                     var columna = new IndicadorTaulaEntity();
                     columna.setWidget(entity);
@@ -52,7 +53,22 @@ public class EstadisticaTaulaWidgetHelper {
                     return columna;
                 }).collect(Collectors.toList());
         indicadorTaulaRepository.saveAll(columnes);
-        entity.setColumnes(columnes);
+        replaceColumnes(entity, columnes);
+        indicadorTaulaRepository.flush();
+    }
+
+    private void replaceColumnes(EstadisticaTaulaWidgetEntity entity, java.util.List<IndicadorTaulaEntity> novesColumnes) {
+        java.util.List<IndicadorTaulaEntity> current = entity.getColumnes();
+        if (current == null) {
+            entity.setColumnes(new java.util.ArrayList<>(novesColumnes));
+            return;
+        }
+        try {
+            current.clear();
+            current.addAll(novesColumnes);
+        } catch (UnsupportedOperationException e) {
+            entity.setColumnes(new java.util.ArrayList<>(novesColumnes));
+        }
     }
 
     public void afterCoversionGetColumnes(EstadisticaTaulaWidgetEntity entity, EstadisticaTaulaWidget resource) {

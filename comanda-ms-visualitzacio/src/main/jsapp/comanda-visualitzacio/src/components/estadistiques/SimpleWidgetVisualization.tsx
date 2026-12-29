@@ -102,11 +102,14 @@ const SimpleWidgetVisualization: React.FC<SimpleWidgetVisualizationProps> = (pro
     const iconBgColor = props.colorFonsIcona || 'transparent';
     const highlightTextColor = props.colorTextDestacat || '#004B99';
 
-    const isEmptyValue = valor === undefined || valor === null || (typeof valor === 'string' && valor.trim() === '');
+    const isEmptyValue = valor === undefined
+        || valor === null
+        || (typeof valor === 'number' && !Number.isFinite(valor))
+        || (typeof valor === 'string' && valor.trim() === '');
     const parsedValue = !isEmptyValue && typeof valor === 'string' ? Number(valor) : valor;
     const formattedValue = isEmptyValue
         ? '—'
-        : (typeof parsedValue === 'number' && !isNaN(parsedValue)
+        : (typeof parsedValue === 'number' && Number.isFinite(parsedValue)
             ? numberFormat(parsedValue, {}, currentLanguage)
             : String(valor));
 

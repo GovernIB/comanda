@@ -220,4 +220,31 @@ describe('TaulaWidgetVisualization', () => {
         expect(screen.getByText('Nom')).toBeInTheDocument();
         expect(screen.getByText('Valor 1')).toBeInTheDocument();
     });
+
+    it('TaulaWidgetVisualization_quanHiHaCellesNulesOBuides_mostraGuioIPreservaZero', () => {
+        renderComponent(
+            <TaulaWidgetVisualization
+                columnes={[
+                    { id: 'name', label: 'Nom' },
+                    { id: 'v1', label: 'V1' },
+                    { id: 'v2', label: 'V2', format: (v) => `${v}€` },
+                    { id: 'v3', label: 'V3' },
+                ]}
+                files={[
+                    { name: 'Fila A', dimensio: 'fila-a', v1: null, v2: undefined, v3: 0 },
+                    { name: 'Fila B', dimensio: 'fila-b', v1: '', v2: 0, v3: '0' },
+                    { name: 'Fila C', dimensio: 'fila-c', v1: Number.NaN, v2: Number.NaN, v3: '   ' },
+                    { name: 'Fila D', dimensio: 'fila-d', v1: Number.POSITIVE_INFINITY, v2: Number.NEGATIVE_INFINITY, v3: 5 },
+                ]}
+            />
+        );
+
+        const cells = screen.getAllByRole('cell');
+        expect(cells.map((c) => c.textContent)).toEqual([
+            'Fila A', '—', '—', '0',
+            'Fila B', '—', '0€', '0',
+            'Fila C', '—', '—', '—',
+            'Fila D', '—', '—', '5',
+        ]);
+    });
 });

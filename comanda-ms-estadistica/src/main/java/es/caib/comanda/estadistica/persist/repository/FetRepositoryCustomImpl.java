@@ -16,6 +16,9 @@ import org.springframework.stereotype.Repository;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
 import javax.persistence.Query;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.MathContext;
 import java.sql.Timestamp;
 import java.text.NumberFormat;
 import java.time.LocalDate;
@@ -43,6 +46,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
     private final FetRepositoryDialectFactory dialectFactory;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final ThreadLocal<NumberFormat> NUMBER_FORMAT = ThreadLocal.withInitial(() -> {
         NumberFormat nf = NumberFormat.getInstance(Locale.ENGLISH);
         nf.setMaximumFractionDigits(2);
@@ -51,7 +55,18 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         return nf;
     });
 
+    private static String formatNumber(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        String formatted = NUMBER_FORMAT.get().format(value);
+        return "-0".equals(formatted) ? "0" : formatted;
+    }
+
     private static String formatNumber(double value) {
+        if (!Double.isFinite(value)) {
+            return null;
+        }
         String formatted = NUMBER_FORMAT.get().format(value);
         return "-0".equals(formatted) ? "0" : formatted;
     }
@@ -157,6 +172,21 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         return cellFormat(singleResult);
     }
 
+    @Override
+    public BigDecimal getValorSimpleAgregatRaw(
+            Long entornAppId,
+            LocalDate dataInici,
+            LocalDate dataFi,
+            Map<String, List<String>> dimensionsFiltre,
+            IndicadorAgregacio indicadorAgregacio,
+            SeguretatFiltreSql seguretat) {
+
+        Object singleResult = executeValorSimpleAgregatQuery(
+            entornAppId, dataInici, dataFi, dimensionsFiltre, indicadorAgregacio, seguretat);
+        String colName = indicadorAgregacio != null ? indicadorAgregacio.getIndicadorCodi() : "valor";
+        return extractRawBigDecimalNullable(singleResult, colName);
+    }
+
     private Object executeValorSimpleAgregatQuery(
             Long entornAppId,
             LocalDate dataInici,
@@ -205,7 +235,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 .collect(Collectors.toList());
 
         if (TableColumnsEnum.PERCENTAGE.equals(indicadorAgregacio.getAgregacio())) {
-            result = calculatePercentages(result, indicadorAgregacio.getIndicadorCodi());
+            result = calculatePercentages(result, resultList, 1, indicadorAgregacio.getIndicadorCodi(), null);
         }
         return result;
     }
@@ -241,7 +271,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 .collect(Collectors.toList());
 
         if (TableColumnsEnum.PERCENTAGE.equals(indicadorAgregacio.getAgregacio())) {
-            result = calculatePercentages(result, indicadorAgregacio.getIndicadorCodi());
+            result = calculatePercentages(result, resultList, 2, indicadorAgregacio.getIndicadorCodi(), "descomposicio");
         }
         return result;
     }
@@ -276,7 +306,40 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                 .collect(Collectors.toList());
 
         if (TableColumnsEnum.PERCENTAGE.equals(indicadorAgregacio.getAgregacio())) {
-            result = calculatePercentages(result, indicadorAgregacio.getIndicadorCodi());
+            result = calculatePercentages(result, resultList, 1, indicadorAgregacio.getIndicadorCodi(), "agrupacio");
+        }
+        return result;
+    }
+
+    @Override
+    public List<Map.Entry<String, BigDecimal>> getValorsGraficUnIndicadorAmbDescomposicioRaw(
+        Long entornAppId,
+        LocalDate dataInici,
+        LocalDate dataFi,
+        Map<String, List<String>> dimensionsFiltre,
+        IndicadorAgregacio indicadorAgregacio,
+        String dimensioDescomposicioCodi,
+        SeguretatFiltreSql seguretat) {
+
+        String sql = dialectFactory.getDialect().getGraficUnIndicadorAmbDescomposicioQuery(dimensionsFiltre, indicadorAgregacio, dimensioDescomposicioCodi, seguretat);
+
+        Query query = entityManager.createNativeQuery(sql);
+        query.setParameter("entornAppId", entornAppId);
+        query.setParameter("dataInici", dataInici);
+        query.setParameter("dataFi", dataFi);
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> resultList = query.getResultList();
+        if (resultList.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        String colName = indicadorAgregacio != null ? indicadorAgregacio.getIndicadorCodi() : "valor";
+        List<Map.Entry<String, BigDecimal>> result = new ArrayList<>(resultList.size());
+        for (Object[] rowArray : resultList) {
+            String agrupacio = Objects.toString(rowArray[0], null);
+            BigDecimal value = extractRawBigDecimalNullable(rowArray[1], colName);
+            result.add(new AbstractMap.SimpleImmutableEntry<>(agrupacio, value));
         }
         return result;
     }
@@ -312,7 +375,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                         columnesConsulta.getIndexColumnesFiltrades()))
                 .collect(Collectors.toList());
 
-        return processPercentages(result, columnesConsulta, indicadorsAgregacio);
+        return processPercentages(result, resultList, columnesConsulta, indicadorsAgregacio);
     }
 
     @Override
@@ -347,67 +410,81 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
                             columnesConsulta.getIndexColumnesFiltrades()))
                     .collect(Collectors.toList());
 
-            return processPercentages(result, columnesConsulta, indicadorsAgregacio);
+            return processPercentages(result, resultList, columnesConsulta, indicadorsAgregacio);
         } catch (Exception e) {
             throw new ReportGenerationException(DashboardItem.class, e.getMessage(), e);
         }
     }
 
     private List<Map<String, String>> processPercentages(List<Map<String, String>> result,
+                                    List<Object[]> resultList,
                                     ColumnesConsulta columnesConsulta,
                                     List<IndicadorAgregacio> allIndicadors) {
         String[] columnNames = columnesConsulta.getColumnNames();
+        List<Integer> filteredIndices = columnesConsulta.getIndexColumnesFiltrades();
         for (int percIndex : columnesConsulta.getIndexColumnesPercentatge()) {
             String percColumnName = columnNames[percIndex + 1];
-            if (columnesConsulta.getIndexColumnesFiltrades().contains(percIndex + 1)) {
-                // Calcular percentatges per indicadors sense altres agregacions SUM
-                result = calculatePercentages(result, percColumnName);
+            int filteredPos = filteredIndices.indexOf(percIndex + 1);
+            if (filteredPos >= 0) {
+                // Calcular percentatges per indicadors sense altres agregacions SUM (directament sobre els valors SQL sense arrodonir)
+                result = calculatePercentages(result, resultList, 1 + filteredPos, percColumnName, null);
             } else {
-                // Càlcul percentatges a partir d'una columna SUM del mateix indicador
-                result = calculateDependentPercentages(result, percIndex, allIndicadors, columnNames);
+                // Càlcul percentatges a partir dels valors SQL sense arrodonir de la columna SUM del mateix indicador
+                result = calculateDependentPercentages(result, resultList, percIndex, allIndicadors, filteredIndices, columnNames);
             }
         }
         return result;
     }
 
-    private List<Map<String, String>> calculatePercentages(List<Map<String, String>> result, String columnName) {
-        double total = result.stream()
-                .mapToDouble(row -> parseRowValue(row, columnName))
-                .sum();
-        return result.stream()
-            .map(row -> {
-                Map<String, String> newRow = new LinkedHashMap<>(row);
-                double value = parseRowValue(row, columnName);
-                String formatted = (total == 0) ? "0" : formatNumber((value / total) * 100);
+    private List<Map<String, String>> calculatePercentages(List<Map<String, String>> result,
+                                                           List<Object[]> resultList,
+                                                           int rawColumnIndex,
+                                                           String columnName,
+                                                           String requiredNonNullKey) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (int i = 0; i < result.size(); i++) {
+            Map<String, String> row = result.get(i);
+            if (requiredNonNullKey != null && row.get(requiredNonNullKey) == null) {
+                continue;
+            }
+            total = total.add(extractRawBigDecimal(resultList.get(i)[rawColumnIndex], columnName));
+        }
+        boolean totalEsZero = total.compareTo(BigDecimal.ZERO) == 0;
+        List<Map<String, String>> updated = new ArrayList<>(result.size());
+        for (int i = 0; i < result.size(); i++) {
+            Map<String, String> row = result.get(i);
+            Map<String, String> newRow = new LinkedHashMap<>(row);
+            if (requiredNonNullKey != null && row.get(requiredNonNullKey) == null) {
+                newRow.put(columnName, null);
+            } else {
+                BigDecimal value = extractRawBigDecimal(resultList.get(i)[rawColumnIndex], columnName);
+                String formatted = totalEsZero
+                        ? "0"
+                        : formatNumber(value.multiply(HUNDRED).divide(total, MathContext.DECIMAL128));
                 newRow.put(columnName, formatted);
-                return newRow;
-            })
-            .collect(Collectors.toList());
+            }
+            updated.add(newRow);
+        }
+        return updated;
     }
 
     private List<Map<String, String>> calculateDependentPercentages(List<Map<String, String>> result,
+                                               List<Object[]> resultList,
                                                int percIndex,
                                                List<IndicadorAgregacio> allIndicadors,
+                                               List<Integer> filteredIndices,
                                                String[] columnNames) {
         IndicadorAgregacio indPerc = allIndicadors.get(percIndex);
         int baseIndex = findBaseIndex(indPerc, allIndicadors);
         if (baseIndex < 0) {
             return result;
         }
-        String baseColumnName = columnNames[baseIndex + 1];
+        int baseFilteredPos = filteredIndices.indexOf(baseIndex + 1);
+        if (baseFilteredPos < 0) {
+            return result;
+        }
         String percColumnName = columnNames[percIndex + 1];
-        double total = result.stream()
-                .mapToDouble(row -> parseRowValue(row, baseColumnName))
-                .sum();
-        return result.stream()
-            .map(row -> {
-                Map<String, String> newRow = new LinkedHashMap<>(row);
-                double baseValue = parseRowValue(row, baseColumnName);
-                String resultValue = (total == 0) ? "0" : formatNumber((baseValue / total) * 100);
-                newRow.put(percColumnName, resultValue);
-                return newRow;
-            })
-            .collect(Collectors.toList());
+        return calculatePercentages(result, resultList, 1 + baseFilteredPos, percColumnName, null);
     }
 
     private int findBaseIndex(IndicadorAgregacio indPerc, List<IndicadorAgregacio> allIndicadors) {
@@ -420,16 +497,57 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         return -1;
     }
 
-    private double parseRowValue(Map<String, String> row, String columnName) {
-        String value = row.get(columnName);
-        if (value == null || value.isBlank()) {
-            return 0;
+    private BigDecimal extractRawBigDecimal(Object rawValue, String columnName) {
+        BigDecimal value = extractRawBigDecimalNullable(rawValue, columnName);
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private BigDecimal extractRawBigDecimalNullable(Object rawValue, String columnName) {
+        if (rawValue == null) {
+            return null;
+        }
+        if (rawValue instanceof BigDecimal) {
+            return (BigDecimal) rawValue;
+        }
+        if (rawValue instanceof BigInteger) {
+            return new BigDecimal((BigInteger) rawValue);
+        }
+        if (rawValue instanceof Long || rawValue instanceof Integer || rawValue instanceof Short || rawValue instanceof Byte) {
+            return BigDecimal.valueOf(((Number) rawValue).longValue());
+        }
+        if (rawValue instanceof Double) {
+            double d = (Double) rawValue;
+            if (!Double.isFinite(d)) {
+                log.warn("Valor no finit a la columna {} en calcular un percentatge: {}", columnName, d);
+                return null;
+            }
+            return BigDecimal.valueOf(d);
+        }
+        if (rawValue instanceof Float) {
+            float f = (Float) rawValue;
+            if (!Float.isFinite(f)) {
+                log.warn("Valor no finit a la columna {} en calcular un percentatge: {}", columnName, f);
+                return null;
+            }
+            return new BigDecimal(Float.toString(f));
+        }
+        if (rawValue instanceof Number) {
+            double d = ((Number) rawValue).doubleValue();
+            if (!Double.isFinite(d)) {
+                log.warn("Valor no finit a la columna {} en calcular un percentatge: {}", columnName, rawValue);
+                return null;
+            }
+            return BigDecimal.valueOf(d);
+        }
+        String value = rawValue.toString().trim();
+        if (value.isEmpty()) {
+            return null;
         }
         try {
-            return Double.parseDouble(value.replace(",", "."));
+            return new BigDecimal(value.replace(",", "."));
         } catch (NumberFormatException e) {
             log.warn("Valor no numèric a la columna {} en calcular un percentatge: {}", columnName, value);
-            return 0;
+            return null;
         }
     }
 
@@ -438,6 +556,9 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
     private Map<String, String> convertRowToMap(Object[] rowArray, String[] columnNames, List<IndicadorAgregacio> indicadorsAgregacio, List<Integer> indexColumnesFiltrades) {
         Map<String, String> fila = new LinkedHashMap<>();
         fila.put(ColumnesConsulta.GROUP_COLUMN_NAME, Objects.toString(rowArray[0], null));
+        for (int i = 1; i < columnNames.length; i++) {
+            fila.put(columnNames[i], null);
+        }
 
         int rowIndex = 1; // Índex per accedir al valor corresponent
         for (int colIndex : indexColumnesFiltrades) {
@@ -451,7 +572,7 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
 
     /**
      * Construeix una fila tolerant a valors nuls (Map.of llança NullPointerException). Els valors poden ser nuls
-     * en agregacions sense valor per defecte (MAX, MIN, INITIAL, FINAL, DIFFERENCE, FIRST_SEEN, LAST_SEEN).
+     * en agregacions sense valor per defecte (AVERAGE, MAX, MIN, INITIAL, FINAL, DIFFERENCE, FIRST_SEEN, LAST_SEEN).
      * La parella (k2, v2) s'omet si k2 és null.
      */
     private Map<String, String> filaNullable(String k1, String v1, String k2, String v2, String k3, String v3) {
@@ -489,6 +610,31 @@ public class FetRepositoryCustomImpl implements FetRepositoryCustom {
         }
         if (valor instanceof LocalDate) {
             return ((LocalDate) valor).format(DATE_FORMATTER);
+        }
+        if (valor instanceof BigDecimal) {
+            return formatNumber((BigDecimal) valor);
+        }
+        if (valor instanceof BigInteger) {
+            return formatNumber(new BigDecimal((BigInteger) valor));
+        }
+        if (valor instanceof Long || valor instanceof Integer || valor instanceof Short || valor instanceof Byte) {
+            return formatNumber(BigDecimal.valueOf(((Number) valor).longValue()));
+        }
+        if (valor instanceof Double) {
+            double d = (Double) valor;
+            if (!Double.isFinite(d)) {
+                log.warn("Valor no finit rebut en formatar cel·la: {}", d);
+                return null;
+            }
+            return formatNumber(d);
+        }
+        if (valor instanceof Float) {
+            float f = (Float) valor;
+            if (!Float.isFinite(f)) {
+                log.warn("Valor no finit rebut en formatar cel·la: {}", f);
+                return null;
+            }
+            return formatNumber(f);
         }
         if (valor instanceof Number) {
             return formatNumber(((Number) valor).doubleValue());

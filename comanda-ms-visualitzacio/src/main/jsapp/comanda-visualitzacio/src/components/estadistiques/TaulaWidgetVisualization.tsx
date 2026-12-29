@@ -326,7 +326,13 @@ const TaulaWidgetVisualization: React.FC<TaulaWidgetVisualizationProps> = (props
                                             >
                                                 {columnes.map((column) => {
                                                     const value = row[column.id];
-                                                    const formattedValue = column.format ? column.format(value) : value;
+                                                    const isEmptyValue = value === null
+                                                        || value === undefined
+                                                        || (typeof value === 'number' && !Number.isFinite(value))
+                                                        || (typeof value === 'string' && value.trim() === '');
+                                                    const formattedValue = isEmptyValue
+                                                        ? '—'
+                                                        : (column.format ? column.format(value) : value);
 
                                                     return (
                                                         <TableCell

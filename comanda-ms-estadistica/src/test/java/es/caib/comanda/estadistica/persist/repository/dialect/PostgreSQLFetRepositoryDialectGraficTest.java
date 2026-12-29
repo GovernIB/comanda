@@ -50,7 +50,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "FROM ( " +
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -64,17 +64,17 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
             Arguments.of("Empty dimensions, AVERAGE aggregation, SETMANA period", new HashMap<>(), createIndicadorAgregacio("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.SETMANA), PeriodeUnitat.MES, null,
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(CAST(mes AS text), 2, '0') AS agrupacio, AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, agg.sum_fets_visites_SETMANA AS sum_fets_visites_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana FROM (" +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana ) " +
+                    "agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) sub " +
                     "GROUP BY anualitat, trimestre, mes ORDER BY agrupacio")),
             // Test 3: Single dimension with single value, PERCENTAGE aggregation, TRIMESTRE period
             Arguments.of("Single dimension with single value, PERCENTAGE aggregation, TRIMESTRE period", Map.of("departament", List.of("RRHH")), createIndicadorAgregacio("visites", TableColumnsEnum.PERCENTAGE, PeriodeUnitat.MES), PeriodeUnitat.TRIMESTRE, null,
@@ -82,7 +82,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "FROM ( " +
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -96,22 +96,22 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
             Arguments.of("Single dimension with multiple values, FIRST_SEEN aggregation, ANY period", Map.of("departament", List.of("RRHH", "IT")), createIndicadorAgregacio("visites", TableColumnsEnum.FIRST_SEEN, PeriodeUnitat.MES), PeriodeUnitat.ANY, null,
                 removeConsecutiveSpaces("SELECT anualitat AS agrupacio, MIN(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS first_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
                     "GROUP BY anualitat ORDER BY agrupacio")),
             // Test 5: Multiple dimensions with mixed values, LAST_SEEN aggregation, DIA period
             Arguments.of("Multiple dimensions with mixed values, LAST_SEEN aggregation, DIA period", new LinkedHashMap<>() {{ put("departament", List.of("RRHH", "IT")); put("area", List.of("Finance")); }}, createIndicadorAgregacio("visites", TableColumnsEnum.LAST_SEEN, PeriodeUnitat.DIA), PeriodeUnitat.MES, null,
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(CAST(mes AS text), 2, '0') AS agrupacio, MAX(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS last_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') AND CAST(f.dimensions_json AS jsonb)->>'area' = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
                     "GROUP BY anualitat, trimestre, mes ORDER BY agrupacio"))
         );
     }
@@ -136,7 +136,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, descomposicio, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -150,23 +150,21 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "ORDER BY agrupacio, descomposicio")),
             // Test 2: Empty dimensions, AVERAGE aggregation, 'departament' descomposicio, SETMANA period
             Arguments.of("Empty dimensions, AVERAGE aggregation, 'departament' descomposicio, SETMANA period", new HashMap<>(), createIndicadorAgregacio("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.SETMANA), "departament", PeriodeUnitat.MES, null,
-                removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(CAST(mes AS text), 2, '0') AS agrupacio, descomposicio, " +
-                    "AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
-                    "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, descomposicio, " +
-                    "COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                removeConsecutiveSpaces("SELECT periodes.anualitat || '/' || LPAD(CAST(periodes.mes AS text), 2, '0') AS agrupacio, res.descomposicio AS descomposicio, " +
+                    "res.average_result_visites_SETMANA AS average_result_visites_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT anualitat, trimestre, mes, descomposicio, AVG(sum_fets_visites_SETMANA) AS average_result_visites_SETMANA " +
+                    "FROM ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "CAST(f.dimensions_json AS jsonb)->>'departament' AS descomposicio, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, CAST(f.dimensions_json AS jsonb)->>'departament' ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) sub " +
-                    "GROUP BY anualitat, trimestre, mes, descomposicio " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, CAST(f.dimensions_json AS jsonb)->>'departament' " +
+                    ") agg GROUP BY anualitat, trimestre, mes, descomposicio ) res " +
+                    "ON periodes.anualitat = res.anualitat AND periodes.trimestre = res.trimestre AND periodes.mes = res.mes " +
                     "ORDER BY agrupacio, descomposicio")),
             // Test 3: Single dimension with single value, PERCENTAGE aggregation, 'area' descomposicio, TRIMESTRE period
             Arguments.of("Single dimension with single value, PERCENTAGE aggregation, 'area' descomposicio, TRIMESTRE period", Map.of("departament", List.of("RRHH")), createIndicadorAgregacio("visites", TableColumnsEnum.PERCENTAGE, PeriodeUnitat.MES), "area", PeriodeUnitat.TRIMESTRE, null,
@@ -176,7 +174,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, descomposicio, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -193,12 +191,12 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat AS agrupacio, descomposicio, " +
                     "MIN(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS first_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "CAST(f.dimensions_json AS jsonb)->>'usuari' AS descomposicio, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, CAST(f.dimensions_json AS jsonb)->>'usuari' ) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data, CAST(f.dimensions_json AS jsonb)->>'usuari' ) sub " +
                     "GROUP BY anualitat, descomposicio " +
                     "ORDER BY agrupacio, descomposicio")),
             // Test 5: Multiple dimensions with mixed values, LAST_SEEN aggregation, 'aplicacio' descomposicio, DIA period
@@ -206,13 +204,13 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                 removeConsecutiveSpaces("SELECT anualitat || '/' || LPAD(CAST(mes AS text), 2, '0') AS agrupacio, descomposicio, " +
                     "MAX(CASE WHEN sum_fets_visites_DIA IS NOT NULL THEN data END) AS last_seen_visites_DIA " +
                     "FROM ( " +
-                    "SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "CAST(f.dimensions_json AS jsonb)->>'aplicacio' AS descomposicio, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') AND CAST(f.dimensions_json AS jsonb)->>'area' = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, CAST(f.dimensions_json AS jsonb)->>'aplicacio' ) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data, CAST(f.dimensions_json AS jsonb)->>'aplicacio' ) sub " +
                     "GROUP BY anualitat, trimestre, mes, descomposicio " +
                     "ORDER BY agrupacio, descomposicio"))
         );
@@ -293,7 +291,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -310,20 +308,20 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SUM(sum_fets_visites_SETMANA) AS total_sum_visites_SETMANA, " +
                     "AVG(sum_fets_sessions_SETMANA) AS average_result_sessions_SETMANA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, " +
                     "COALESCE(agg.sum_fets_visites_SETMANA, 0) AS sum_fets_visites_SETMANA, " +
-                    "COALESCE(agg.sum_fets_sessions_SETMANA, 0) AS sum_fets_sessions_SETMANA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "agg.sum_fets_sessions_SETMANA AS sum_fets_sessions_SETMANA " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana FROM (" +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, " +
+                    "LEFT JOIN ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_SETMANA, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'sessions' AS numeric)) AS sum_fets_sessions_SETMANA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana ) " +
+                    "agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana) sub " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio")),
             // Test 3: Single dimension, mixed aggregations requiring UNION (SUM MES + FIRST_SEEN)
@@ -338,7 +336,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "FROM ( SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -352,11 +350,11 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SELECT anualitat || '/' || trimestre AS agrupacio, " +
                     "CAST(NULL AS numeric) AS total_sum_visites_MES, " +
                     "MIN(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS first_seen_sessions_DIA " +
-                    "FROM ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "FROM ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'sessions' AS numeric)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi AND CAST(f.dimensions_json AS jsonb)->>'departament' = 'RRHH' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
                     "GROUP BY anualitat, trimestre) sub " +
                     "GROUP BY agrupacio ORDER BY agrupacio")),
             // Test 4: Single dimension, mixed aggregations requiring UNION (SUM MES + LAST_SEEN)
@@ -371,7 +369,7 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "FROM ( SELECT periodes.anualitat, periodes.trimestre, periodes.mes, " +
                     "COALESCE(agg.sum_fets_visites_MES, 0) AS sum_fets_visites_MES " +
                     "FROM (SELECT DISTINCT anualitat, trimestre, mes FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
                     "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, " +
@@ -385,11 +383,11 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SELECT anualitat AS agrupacio, " +
                     "CAST(NULL AS numeric) AS total_sum_visites_MES, " +
                     "MAX(CASE WHEN sum_fets_sessions_DIA IS NOT NULL THEN data END) AS last_seen_sessions_DIA " +
-                    "FROM ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
+                    "FROM ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'sessions' AS numeric)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia, t.data) sub " +
                     "GROUP BY anualitat) sub " +
                     "GROUP BY agrupacio ORDER BY agrupacio")),
             // Test 5: Multiple dimensions with mixed values, multiple indicators with same aggregation unit, DIA period
@@ -398,21 +396,21 @@ public class PostgreSQLFetRepositoryDialectGraficTest {
                     "SUM(sum_fets_visites_DIA) AS total_sum_visites_DIA, " +
                     "SUM(sum_fets_sessions_DIA) AS total_sum_sessions_DIA " +
                     "FROM ( " +
-                    "SELECT periodes.anualitat, periodes.trimestre, periodes.mes, periodes.setmana, periodes.dia, " +
+                    "SELECT periodes.anualitat, periodes.iso_anualitat, periodes.trimestre, periodes.mes, periodes.setmana, periodes.dia, " +
                     "COALESCE(agg.sum_fets_visites_DIA, 0) AS sum_fets_visites_DIA, " +
                     "COALESCE(agg.sum_fets_sessions_DIA, 0) AS sum_fets_sessions_DIA " +
-                    "FROM (SELECT DISTINCT anualitat, trimestre, mes, setmana, dia FROM (" +
-                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
+                    "FROM (SELECT DISTINCT anualitat, iso_anualitat, trimestre, mes, setmana, dia FROM (" +
+                    "SELECT CAST(EXTRACT(YEAR FROM d) AS int) AS anualitat, CAST(EXTRACT(ISOYEAR FROM d) AS int) AS iso_anualitat, CAST(EXTRACT(QUARTER FROM d) AS int) AS trimestre, " +
                     "CAST(EXTRACT(MONTH FROM d) AS int) AS mes, CAST(EXTRACT(WEEK FROM d) AS int) AS setmana, CAST(EXTRACT(DAY FROM d) AS int) AS dia " +
                     "FROM generate_series(:dataInici, :dataFi, CAST('1 day' AS interval)) d) cal) periodes " +
-                    "LEFT JOIN ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia, " +
+                    "LEFT JOIN ( SELECT t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat, t.trimestre, t.mes, t.setmana, t.dia, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'visites' AS numeric)) AS sum_fets_visites_DIA, " +
                     "SUM(CAST(CAST(f.indicadors_json AS jsonb)->>'sessions' AS numeric)) AS sum_fets_sessions_DIA " +
                     "FROM com_est_fet f JOIN com_est_temps t ON f.temps_id = t.id " +
                     "WHERE f.entorn_app_id = :entornAppId AND t.data BETWEEN :dataInici AND :dataFi " +
                     "AND CAST(f.dimensions_json AS jsonb)->>'departament' IN ('RRHH','IT') AND CAST(f.dimensions_json AS jsonb)->>'area' = 'Finance' " +
-                    "GROUP BY t.anualitat, t.trimestre, t.mes, t.setmana, t.dia ) " +
-                    "agg ON periodes.anualitat = agg.anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana AND periodes.dia = agg.dia) sub " +
+                    "GROUP BY t.anualitat, CAST(EXTRACT(ISOYEAR FROM t.data) AS int), t.trimestre, t.mes, t.setmana, t.dia ) " +
+                    "agg ON periodes.anualitat = agg.anualitat AND periodes.iso_anualitat = agg.iso_anualitat AND periodes.trimestre = agg.trimestre AND periodes.mes = agg.mes AND periodes.setmana = agg.setmana AND periodes.dia = agg.dia) sub " +
                     "GROUP BY anualitat, trimestre, mes " +
                     "ORDER BY agrupacio"))
         );

@@ -34,7 +34,9 @@ public class CompactacioHelperTest {
     @Mock DimensioValorRepository dimensioValorRepository;
     @Mock FetRepository fetRepository;
     @Mock IndicadorRepository indicadorRepository;
+    @Mock EstadisticaClientHelper estadisticaClientHelper;
     @Mock EstadisticaHelper estadisticaHelper;
+    @Mock es.caib.comanda.ms.logic.helper.CacheHelper cacheHelper;
 
     @InjectMocks CompactacioHelper helper;
 
@@ -67,6 +69,17 @@ public class CompactacioHelperTest {
         i.setCodi(codi);
         i.setTipusCompactacio(tipus);
         return i;
+    }
+
+    @Test
+    void compactarTemporalIEsborraPerRetencio_quanEliminaFets_invalidaDashboardWidgetCache() {
+        when(fetRepository.deleteByEntornAppIdAndTempsDataBefore(eq(21L), any(LocalDate.class))).thenReturn(3L);
+        when(indicadorRepository.findByEntornAppId(21L)).thenReturn(List.of());
+        when(fetRepository.findByEntornAppIdAndTempsDataBefore(eq(21L), any(LocalDate.class))).thenReturn(List.of());
+
+        helper.compactarTemporalIEsborraPerRetencio(entornApp);
+
+        verify(cacheHelper).evictCache(es.caib.comanda.ms.logic.config.HazelCastCacheConfig.DASHBOARD_WIDGET_CACHE);
     }
 
 //    @Test

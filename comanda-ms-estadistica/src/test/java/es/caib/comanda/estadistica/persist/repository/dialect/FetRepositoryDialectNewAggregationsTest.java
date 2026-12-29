@@ -95,18 +95,33 @@ class FetRepositoryDialectNewAggregationsTest {
 
     @ParameterizedTest
     @MethodSource("dialects")
-    void graficVarisIndicadors_maxIMinAmbUnitatSuperiorATemps_degradaASumSenseDividirBranques(FetRepositoryDialect dialect) {
+    void graficVarisIndicadors_maxMinAverageAmbUnitatSuperiorATemps_conservaAgregacioISemanticaNullSenseDividirBranques(FetRepositoryDialect dialect) {
         List<IndicadorAgregacio> indicadors = List.of(
                 indicador("visites", TableColumnsEnum.MAX, PeriodeUnitat.MES),
                 indicador("sessions", TableColumnsEnum.MIN, PeriodeUnitat.TRIMESTRE),
+                indicador("clicks", TableColumnsEnum.AVERAGE, PeriodeUnitat.MES),
                 indicador("usuaris", TableColumnsEnum.SUM, PeriodeUnitat.DIA));
 
         String sql = dialect.getGraficVarisIndicadorsQuery(null, indicadors, PeriodeUnitat.DIA, null);
 
         assertFalse(sql.contains("UNION ALL"), sql);
-        assertTrue(sql.contains("SUM(sum_fets_visites_DIA) AS total_sum_visites_DIA"), sql);
-        assertTrue(sql.contains("SUM(sum_fets_sessions_DIA) AS total_sum_sessions_DIA"), sql);
+        assertTrue(sql.contains("MAX(sum_fets_visites_DIA) AS max_result_visites_DIA"), sql);
+        assertTrue(sql.contains("MIN(sum_fets_sessions_DIA) AS min_result_sessions_DIA"), sql);
+        assertTrue(sql.contains("AVG(sum_fets_clicks_DIA) AS average_result_clicks_DIA"), sql);
         assertTrue(sql.contains("SUM(sum_fets_usuaris_DIA) AS total_sum_usuaris_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_visites_DIA AS sum_fets_visites_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_sessions_DIA AS sum_fets_sessions_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_clicks_DIA AS sum_fets_clicks_DIA"), sql);
+        assertTrue(sql.contains("COALESCE(agg.sum_fets_usuaris_DIA, 0) AS sum_fets_usuaris_DIA"), sql);
+    }
+
+    @Test
+    void oracleDialect_calendariSintetic_protegeixContraRangInvertit() {
+        OracleFetRepositoryDialect oracle = new OracleFetRepositoryDialect();
+        String sql = oracle.getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.DIA), PeriodeUnitat.DIA, null);
+
+        assertTrue(sql.contains("FROM dual WHERE :dataInici <= :dataFi CONNECT BY LEVEL <= (:dataFi - :dataInici + 1)"), sql);
     }
 
     @ParameterizedTest
@@ -140,12 +155,46 @@ class FetRepositoryDialectNewAggregationsTest {
 
     @ParameterizedTest
     @MethodSource("dialects")
-    void graficUnIndicador_setmana_noDivideixSetmanesPerMes(FetRepositoryDialect dialect) {
+    void graficUnIndicador_setmana_noDivideixSetmanesPerMesIUsaIsoAnualitat(FetRepositoryDialect dialect) {
         String sql = dialect.getGraficUnIndicadorQuery(
                 null, indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.SETMANA), PeriodeUnitat.SETMANA, null);
 
-        assertTrue(sql.contains("GROUP BY anualitat, setmana ORDER BY agrupacio"), sql);
+        assertTrue(sql.contains("iso_anualitat || '/' || LPAD("), sql);
+        assertTrue(sql.contains("GROUP BY iso_anualitat, setmana ORDER BY agrupacio"), sql);
         assertFalse(sql.contains("t.trimestre, t.mes, t.setmana"), sql);
+        String isoExpr = dialect instanceof PostgreSQLFetRepositoryDialect
+                ? "CAST(EXTRACT(ISOYEAR FROM t.data) AS int)"
+                : "TO_NUMBER(TO_CHAR(t.data, 'IYYY'))";
+        assertTrue(sql.contains(isoExpr + " AS iso_anualitat"), sql);
+        assertTrue(sql.contains("GROUP BY " + isoExpr + ", t.setmana"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void graficUnIndicador_setmanaAmbDifference_projectaIsoAnualitatIManteOrdreCalendari(FetRepositoryDialect dialect) {
+        String sql = dialect.getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.DIFFERENCE, null), PeriodeUnitat.SETMANA, null);
+
+        assertTrue(sql.contains("iso_anualitat || '/' || LPAD("), sql);
+        assertTrue(sql.contains("GROUP BY iso_anualitat, setmana ORDER BY agrupacio"), sql);
+        assertTrue(sql.contains("periodes.iso_anualitat = agg.iso_anualitat"), sql);
+        // L'ordre cronològic dels dies dins la setmana segueix usant anualitat (calendari), no iso_anualitat
+        assertTrue(sql.contains("ORDER BY anualitat, mes, dia") || sql.contains("anualitat, mes, dia)"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void graficUnIndicador_anyAmbUnitatSetmana_projectaAnualitatIIsoAnualitat(FetRepositoryDialect dialect) {
+        String sql = dialect.getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.MAX, PeriodeUnitat.SETMANA), PeriodeUnitat.ANY, null);
+
+        assertTrue(sql.contains("SELECT DISTINCT anualitat, iso_anualitat, setmana FROM"), sql);
+        assertTrue(sql.contains("GROUP BY anualitat ORDER BY agrupacio"), sql);
+        String isoExpr = dialect instanceof PostgreSQLFetRepositoryDialect
+                ? "CAST(EXTRACT(ISOYEAR FROM t.data) AS int)"
+                : "TO_NUMBER(TO_CHAR(t.data, 'IYYY'))";
+        assertTrue(sql.contains("SELECT t.anualitat, " + isoExpr + " AS iso_anualitat, t.setmana"), sql);
+        assertTrue(sql.contains("GROUP BY t.anualitat, " + isoExpr + ", t.setmana"), sql);
     }
 
     @ParameterizedTest
@@ -196,6 +245,43 @@ class FetRepositoryDialectNewAggregationsTest {
     }
 
     @ParameterizedTest
+    @MethodSource("dialects")
+    void graficUnIndicador_average_noFaCoalesceAZero(FetRepositoryDialect dialect) {
+        String sql = dialect.getGraficUnIndicadorQuery(
+                null, indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA), PeriodeUnitat.MES, null);
+
+        assertTrue(sql.contains("AVG(sum_fets_visites_DIA) AS average_result_visites_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_visites_DIA AS sum_fets_visites_DIA"), sql);
+        assertFalse(sql.contains("COALESCE("), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void graficVarisIndicadors_mateixIndicadorSumIAverage_coexisteixCoalesceIRawFets(FetRepositoryDialect dialect) {
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("visites", TableColumnsEnum.SUM, PeriodeUnitat.DIA),
+                indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA));
+
+        String sql = dialect.getGraficVarisIndicadorsQuery(null, indicadors, PeriodeUnitat.MES, null);
+
+        assertTrue(sql.contains("COALESCE(agg.sum_fets_visites_DIA, 0) AS sum_fets_visites_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_visites_DIA AS raw_fets_visites_DIA"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_visites_DIA) AS total_sum_visites_DIA"), sql);
+        assertTrue(sql.contains("AVG(raw_fets_visites_DIA) AS average_result_visites_DIA"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void graficUnIndicadorAmbDescomposicioAndAgrupacio_average_agregaAbansDeFerLeftJoinAmbPeriodes(FetRepositoryDialect dialect) {
+        String sql = dialect.getGraficUnIndicadorAmbDescomposicioAndAgrupacioQuery(
+                null, indicador("visites", TableColumnsEnum.AVERAGE, PeriodeUnitat.DIA), "canal", PeriodeUnitat.MES, null);
+
+        assertTrue(sql.contains("res.descomposicio AS descomposicio, res.average_result_visites_DIA AS average_result_visites_DIA"), sql);
+        assertTrue(sql.contains(") agg GROUP BY anualitat, trimestre, mes, descomposicio ) res"), sql);
+        assertFalse(sql.contains("COALESCE("), sql);
+    }
+
+    @ParameterizedTest
     @EnumSource(value = TableColumnsEnum.class, names = {"MAX", "MIN", "INITIAL", "FINAL", "DIFFERENCE"})
     void graficUnIndicadorAmbDescomposicioAndAgrupacio_novesAgregacions_agregaAbansDeFerLeftJoinAmbPeriodes(TableColumnsEnum agregacio) {
         for (FetRepositoryDialect dialect : List.of(new PostgreSQLFetRepositoryDialect(), new OracleFetRepositoryDialect())) {
@@ -204,7 +290,10 @@ class FetRepositoryDialectNewAggregationsTest {
 
             String resultCol = agregacio.getResultAlias() + "_visites_DIA";
             assertTrue(sql.contains("res.descomposicio AS descomposicio, res." + resultCol + " AS " + resultCol), sql);
-            assertTrue(sql.contains("FROM ( SELECT t.anualitat, t.trimestre, t.mes, t.setmana, t.dia"), sql);
+            String isoSelect = dialect instanceof PostgreSQLFetRepositoryDialect
+                    ? "CAST(EXTRACT(ISOYEAR FROM t.data) AS int) AS iso_anualitat"
+                    : "TO_NUMBER(TO_CHAR(t.data, 'IYYY')) AS iso_anualitat";
+            assertTrue(sql.contains("FROM ( SELECT t.anualitat, " + isoSelect + ", t.trimestre, t.mes, t.setmana, t.dia"), sql);
             assertTrue(sql.contains(") agg GROUP BY anualitat, trimestre, mes, descomposicio ) res"), sql);
             assertTrue(sql.contains("ON periodes.anualitat = res.anualitat AND periodes.trimestre = res.trimestre AND periodes.mes = res.mes"), sql);
             assertFalse(sql.contains("COALESCE("), sql);
@@ -266,5 +355,109 @@ class FetRepositoryDialectNewAggregationsTest {
         String alias = sql.substring(asIdx + 4, fromIdx).trim();
         assertTrue(alias.length() <= maxLen, "Alias massa llarg (" + alias.length() + "): " + alias);
         assertTrue(alias.matches("[a-zA-Z0-9_]+"), "Alias invàlid: " + alias);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void taulaQuery_codisColisionantEnSanejar_desambiguaAliesInternsIExterns(FetRepositoryDialect dialect) {
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("ind-1", TableColumnsEnum.SUM, null),
+                indicador("ind_1", TableColumnsEnum.SUM, null),
+                indicador("ind.1", TableColumnsEnum.SUM, null));
+
+        String sql = dialect.getTaulaQuery(null, indicadors, "departament", null);
+
+        assertTrue(sql.contains("AS sum_fets_ind_1,"), sql);
+        assertTrue(sql.contains("AS sum_fets_ind_1_2,"), sql);
+        assertTrue(sql.contains("AS sum_fets_ind_1_3 "), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1) AS total_sum_ind_1"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1_2) AS total_sum_ind_1_2"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1_3) AS total_sum_ind_1_3"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void graficVarisIndicadors_codisColisionantEnSanejarICaseInsensitive_desambiguaAliesInternsIExterns(FetRepositoryDialect dialect) {
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("ind-1", TableColumnsEnum.SUM, PeriodeUnitat.DIA),
+                indicador("ind-1", TableColumnsEnum.MAX, PeriodeUnitat.DIA),
+                indicador("ind_1", TableColumnsEnum.SUM, PeriodeUnitat.DIA),
+                indicador("ind_1", TableColumnsEnum.MAX, PeriodeUnitat.DIA),
+                indicador("IND_1", TableColumnsEnum.SUM, PeriodeUnitat.DIA));
+
+        String sql = dialect.getGraficVarisIndicadorsQuery(null, indicadors, PeriodeUnitat.MES, null);
+
+        assertTrue(sql.contains("COALESCE(agg.sum_fets_ind_1_DIA, 0) AS sum_fets_ind_1_DIA"), sql);
+        assertTrue(sql.contains("agg.sum_fets_ind_1_DIA AS raw_fets_ind_1_DIA"), sql);
+        assertTrue(sql.contains("COALESCE(agg.sum_fets_ind_1_DIA_2, 0) AS sum_fets_ind_1_DIA_2"), sql);
+        assertTrue(sql.contains("agg.sum_fets_ind_1_DIA_2 AS raw_fets_ind_1_DIA_2"), sql);
+        assertTrue(sql.contains("COALESCE(agg.sum_fets_IND_1_DIA_3, 0) AS sum_fets_IND_1_DIA_3"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1_DIA) AS total_sum_ind_1_DIA"), sql);
+        assertTrue(sql.contains("MAX(raw_fets_ind_1_DIA) AS max_result_ind_1_DIA"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1_DIA_2) AS total_sum_ind_1_DIA_2"), sql);
+        assertTrue(sql.contains("MAX(raw_fets_ind_1_DIA_2) AS max_result_ind_1_DIA_2"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_IND_1_DIA_3) AS total_sum_IND_1_DIA_3"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void taulaQuery_unionAll_codisColisionantEnSanejar_desambiguaAliesInterns(FetRepositoryDialect dialect) {
+        List<IndicadorAgregacio> indicadors = List.of(
+                indicador("ind-1", TableColumnsEnum.SUM, null),
+                indicador("ind_1", TableColumnsEnum.SUM, null),
+                indicador("ind-1", TableColumnsEnum.MAX, PeriodeUnitat.DIA),
+                indicador("ind_1", TableColumnsEnum.MAX, PeriodeUnitat.DIA));
+
+        String sql = dialect.getTaulaQuery(null, indicadors, "departament", null);
+
+        assertTrue(sql.contains("UNION ALL"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1) AS total_sum_ind_1"), sql);
+        assertTrue(sql.contains("SUM(sum_fets_ind_1_2) AS total_sum_ind_1_2"), sql);
+        assertTrue(sql.contains("MAX(sum_fets_ind_1_DIA) AS max_result_ind_1_DIA"), sql);
+        assertTrue(sql.contains("MAX(sum_fets_ind_1_DIA_2) AS max_result_ind_1_DIA_2"), sql);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dialects")
+    void escapamentSql_codiIndicadorFormulaIDimensions_escapaCometesISenseDobleEscapament(FetRepositoryDialect dialect) {
+        String maliciousCode = "a'b\"c\\d";
+        IndicadorAgregacio formula = IndicadorAgregacio.builder()
+                .indicadorCodi("FORM")
+                .agregacio(TableColumnsEnum.SUM)
+                .termesFormula(List.of(
+                        IndicadorFormulaTermeResolt.builder().indicadorCodi(maliciousCode).operador(OperadorFormulaEnum.SUMA).build(),
+                        IndicadorFormulaTermeResolt.builder().indicadorCodi("x'y").operador(OperadorFormulaEnum.RESTA).build()))
+                .build();
+
+        String sqlSimple = dialect.getSimpleQuery(Map.of("dim'k", List.of("O'Higgins")), indicador(maliciousCode, TableColumnsEnum.SUM, null), null);
+        String sqlFormula = dialect.getSimpleQuery(null, formula, null);
+        String sqlDesc = dialect.getGraficUnIndicadorAmbDescomposicioQuery(null, indicador("visites", TableColumnsEnum.SUM, null), "desc'\"k", null);
+        String sqlTaula = dialect.getTaulaQuery(null, List.of(indicador("visites", TableColumnsEnum.SUM, null)), "agr'\"k", null);
+
+        if (dialect instanceof PostgreSQLFetRepositoryDialect) {
+            assertTrue(sqlSimple.contains("->>'a''b\"c\\d'"), sqlSimple);
+            assertTrue(sqlSimple.contains("->>'dim''k'"), sqlSimple);
+            assertFalse(sqlSimple.contains("dim''''k"), "No ha de doble-escapar la clau de dimensió: " + sqlSimple);
+            assertTrue(sqlFormula.contains("->>'a''b\"c\\d'"), sqlFormula);
+            assertTrue(sqlFormula.contains("->>'x''y'"), sqlFormula);
+            assertTrue(sqlDesc.contains("->>'desc''\"k'"), sqlDesc);
+            assertTrue(sqlTaula.contains("->>'agr''\"k'"), sqlTaula);
+        } else {
+            assertTrue(sqlSimple.contains("'$.\"a''b\\\"c\\\\d\"'"), sqlSimple);
+            assertTrue(sqlSimple.contains("'$.\"dim''k\"'"), sqlSimple);
+            assertFalse(sqlSimple.contains("dim''''k"), "No ha de doble-escapar la clau de dimensió: " + sqlSimple);
+            assertTrue(sqlFormula.contains("'$.\"a''b\\\"c\\\\d\"'"), sqlFormula);
+            assertTrue(sqlFormula.contains("'$.\"x''y\"'"), sqlFormula);
+            assertTrue(sqlDesc.contains("'$.\"desc''\\\"k\"'"), sqlDesc);
+            assertTrue(sqlTaula.contains("'$.\"agr''\\\"k\"'"), sqlTaula);
+        }
+    }
+
+    @Test
+    void oracleDialect_escapeOracleJsonPathKey_escapaCaractersDeControlAscii() {
+        OracleFetRepositoryDialect oracle = new OracleFetRepositoryDialect();
+        String controlKey = "k\n\r\t\u0001end";
+        String sql = oracle.getSimpleQuery(null, indicador(controlKey, TableColumnsEnum.SUM, null), null);
+        assertTrue(sql.contains("'$.\"k\\n\\r\\t\\u0001end\"'"), sql);
     }
 }

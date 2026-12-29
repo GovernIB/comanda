@@ -218,4 +218,24 @@ describe('SimpleWidgetVisualization', () => {
         expect(screen.getByText('u')).toBeInTheDocument();
     });
 
+    it('SimpleWidgetVisualization_quanValorEsNaNOInfinit_mostraGuioIAmagaUnitat', () => {
+        mocks.useBaseAppContextMock.mockReturnValue({
+            currentLanguage: 'ca',
+        });
+
+        for (const nonFinite of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            const { unmount } = renderComponent(
+                <SimpleWidgetVisualization
+                    titol="Peticions"
+                    valor={nonFinite}
+                    unitat="ms"
+                />
+            );
+            expect(screen.getByText('—')).toBeInTheDocument();
+            expect(mocks.numberFormatMock).not.toHaveBeenCalled();
+            expect(screen.queryByText('ms')).not.toBeInTheDocument();
+            unmount();
+        }
+    });
+
 });

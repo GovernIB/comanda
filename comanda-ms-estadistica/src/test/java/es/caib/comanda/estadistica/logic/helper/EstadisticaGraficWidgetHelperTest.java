@@ -450,4 +450,102 @@ class EstadisticaGraficWidgetHelperTest {
         assertThat(entity.getIndicadorsInfo()).isSameAs(managedList);
         assertThat(entity.getIndicadorsInfo()).containsExactly(fila1);
     }
+
+    @Test
+    @DisplayName("afterCoversionGetColumnes: amb [MAXIM, rol=null] resol VALOR a la fila no-MAXIM i mai a MAXIM")
+    void afterCoversionGetColumnes_dosIndicadorsMaximPrimerIRolNull_resolValorCorrectament() {
+        entity.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+
+        IndicadorEntity indValor = new IndicadorEntity();
+        indValor.setId(10L);
+        indValor.setCodi("IND_VALOR");
+        IndicadorEntity indMaxim = new IndicadorEntity();
+        indMaxim.setId(20L);
+        indMaxim.setCodi("IND_MAXIM");
+
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indMaxim);
+        filaMaxim.setTitol("Màxim");
+        filaMaxim.setAgregacio(TableColumnsEnum.SUM);
+
+        IndicadorTaulaEntity filaValorSenseRol = new IndicadorTaulaEntity();
+        filaValorSenseRol.setRol(null);
+        filaValorSenseRol.setIndicador(indValor);
+        filaValorSenseRol.setTitol("Valor");
+        filaValorSenseRol.setAgregacio(TableColumnsEnum.SUM);
+
+        entity.setIndicadorsInfo(List.of(filaMaxim, filaValorSenseRol));
+
+        estadisticaGraficWidgetHelper.afterCoversionGetColumnes(entity, resource);
+
+        assertThat(resource.getIndicador().getId()).isEqualTo(10L);
+        assertThat(resource.getTitolIndicador()).isEqualTo("Valor");
+        assertThat(resource.getIndicadorMax().getId()).isEqualTo(20L);
+        assertThat(resource.getTitolIndicadorMax()).isEqualTo("Màxim");
+
+        // Si només hi ha MAXIM, no omple indicador amb MAXIM
+        EstadisticaGraficWidget resourceNomesMaxim = new EstadisticaGraficWidget();
+        entity.setIndicadorsInfo(List.of(filaMaxim));
+        estadisticaGraficWidgetHelper.afterCoversionGetColumnes(entity, resourceNomesMaxim);
+        assertThat(resourceNomesMaxim.getIndicador()).isNull();
+        assertThat(resourceNomesMaxim.getIndicadorMax().getId()).isEqualTo(20L);
+    }
+
+    @Test
+    @DisplayName("upsertColumnes: amb [MAXIM, rol=null] en DOS_INDICADORS preserva ambdues files i no elimina la de valor")
+    void upsertColumnes_dosIndicadorsMaximPrimerIRolNull_preservaAmbduesFiles() {
+        entity.setTipusDades(TipusGraficDataEnum.DOS_INDICADORS);
+
+        IndicadorEntity indValor = new IndicadorEntity();
+        indValor.setId(10L);
+        indValor.setCodi("IND_VALOR");
+        IndicadorEntity indMaxim = new IndicadorEntity();
+        indMaxim.setId(20L);
+        indMaxim.setCodi("IND_MAXIM");
+
+        IndicadorTaulaEntity filaMaxim = new IndicadorTaulaEntity();
+        filaMaxim.setId(200L);
+        filaMaxim.setRol(IndicadorRolEnum.MAXIM);
+        filaMaxim.setIndicador(indMaxim);
+
+        IndicadorTaulaEntity filaValorSenseRol = new IndicadorTaulaEntity();
+        filaValorSenseRol.setId(100L);
+        filaValorSenseRol.setRol(null);
+        filaValorSenseRol.setIndicador(indValor);
+
+        entity.setIndicadorsInfo(new ArrayList<>(List.of(filaMaxim, filaValorSenseRol)));
+
+        resource.setIndicador(ResourceReference.toResourceReference(10L, "IND_VALOR"));
+        resource.setTitolIndicador("Valor editat");
+        resource.setAgregacio(TableColumnsEnum.SUM);
+        resource.setIndicadorMax(ResourceReference.toResourceReference(20L, "IND_MAXIM"));
+        resource.setTitolIndicadorMax("Màxim editat");
+        resource.setAgregacioMax(TableColumnsEnum.MAX);
+
+        estadisticaGraficWidgetHelper.upsertColumnes(entity, resource);
+
+        verify(indicadorTaulaRepository, never()).deleteAll(anyList());
+        assertThat(filaValorSenseRol.getRol()).isEqualTo(IndicadorRolEnum.VALOR);
+        assertThat(filaValorSenseRol.getTitol()).isEqualTo("Valor editat");
+        assertThat(filaMaxim.getRol()).isEqualTo(IndicadorRolEnum.MAXIM);
+        assertThat(filaMaxim.getTitol()).isEqualTo("Màxim editat");
+        assertThat(entity.getIndicadorsInfo()).containsExactly(filaValorSenseRol, filaMaxim);
+    }
+
+    @Test
+    @DisplayName("upsertColumnes: ignora elements null a resource.getIndicadorsInfo() en VARIS_INDICADORS sense NPE")
+    void upsertColumnes_varisIndicadorsAmbElementsNull_elsIgnoraSenseNpe() {
+        entity.setTipusDades(TipusGraficDataEnum.VARIS_INDICADORS);
+        IndicadorTaula colValida = new IndicadorTaula();
+        colValida.setTitol("Columna vàlida");
+        colValida.setAgregacio(TableColumnsEnum.SUM);
+        colValida.setIndicador(ResourceReference.toResourceReference(1L));
+        resource.setIndicadorsInfo(java.util.Arrays.asList(null, colValida));
+
+        estadisticaGraficWidgetHelper.upsertColumnes(entity, resource);
+
+        assertThat(entity.getIndicadorsInfo()).hasSize(1);
+        assertThat(entity.getIndicadorsInfo().get(0).getTitol()).isEqualTo("Columna vàlida");
+    }
 }

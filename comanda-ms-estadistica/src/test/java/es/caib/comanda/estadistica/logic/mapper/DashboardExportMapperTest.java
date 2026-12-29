@@ -278,6 +278,24 @@ class DashboardExportMapperTest {
     }
 
     @Test
+    void testToWidgetExport_TaulaWidget_NullDimensioAgrupacio() {
+        EstadisticaTaulaWidgetEntity widget = new EstadisticaTaulaWidgetEntity();
+        widget.setId(2L);
+        widget.setDimensioAgrupacio(null);
+
+        AtributsVisualsTaula atributs = new AtributsVisualsTaula();
+        when(atributsVisualsHelper.getAtributsVisuals(widget)).thenReturn(atributs);
+
+        EstadisticaWidgetExport result = mapper.toWidgetExport(widget, atributsVisualsHelper);
+
+        assertNotNull(result);
+        assertInstanceOf(EstadisticaTaulaWidgetExport.class, result);
+        EstadisticaTaulaWidgetExport taulaExport = (EstadisticaTaulaWidgetExport) result;
+        assertEquals(WidgetTipus.TAULA, taulaExport.getTipus());
+        assertNull(taulaExport.getDimensioAgrupacioCodi());
+    }
+
+    @Test
     void testToWidgetExport_Null() {
         // When
         EstadisticaWidgetExport result = mapper.toWidgetExport(null, atributsVisualsHelper);
@@ -902,5 +920,57 @@ class DashboardExportMapperTest {
         assertThat(target.getHeatmapMaxValue()).isEqualTo(100);
         assertThat(target.getInnerRadius()).isEqualTo(50);
         assertThat(target.getPieShowLabels()).isTrue();
+    }
+
+    @Test
+    void toGraficWidgetEntity_ambIndicadorInfoLegacy_elPlegaAIndicadorsInfoSenseDuplicar() {
+        IndicadorEntity indVal = new IndicadorEntity();
+        indVal.setCodi("VAL_IND");
+        IndicadorEntity indMax = new IndicadorEntity();
+        indMax.setCodi("MAX_IND");
+        when(indicadorRepository.findByCodiAndEntornAppId("VAL_IND", 30L)).thenReturn(Optional.of(indVal));
+        when(indicadorRepository.findByCodiAndEntornAppId("MAX_IND", 30L)).thenReturn(Optional.of(indMax));
+
+        IndicadorTaulaExport legacyVal = new IndicadorTaulaExport();
+        legacyVal.setIndicadorCodi("VAL_IND");
+        legacyVal.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        legacyVal.setTitol("Valor");
+
+        // Cas 1: només indicadorInfo (indicadorsInfo == null)
+        EstadisticaGraficWidgetExport exportUn = new EstadisticaGraficWidgetExport();
+        exportUn.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.BAR_CHART);
+        exportUn.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.UN_INDICADOR);
+        exportUn.setIndicadorInfo(legacyVal);
+
+        EstadisticaGraficWidgetEntity entityUn = mapper.toGraficWidgetEntity(
+                exportUn, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityUn.getIndicadorsInfo()).hasSize(1);
+        assertThat(entityUn.getIndicadorsInfo().get(0).getIndicador()).isSameAs(indVal);
+
+        // Cas 2: indicadorInfo + indicadorsInfo=[MAXIM] -> plega valor al principi sense perdre MAXIM
+        IndicadorTaulaExport maxExp = new IndicadorTaulaExport();
+        maxExp.setIndicadorCodi("MAX_IND");
+        maxExp.setAgregacio(es.caib.comanda.estadistica.logic.intf.model.enumerats.TableColumnsEnum.SUM);
+        maxExp.setRol(es.caib.comanda.estadistica.logic.intf.model.enumerats.IndicadorRolEnum.MAXIM);
+
+        EstadisticaGraficWidgetExport exportDos = new EstadisticaGraficWidgetExport();
+        exportDos.setTipusGrafic(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficEnum.GAUGE_CHART);
+        exportDos.setTipusDades(es.caib.comanda.estadistica.logic.intf.model.enumerats.TipusGraficDataEnum.DOS_INDICADORS);
+        exportDos.setIndicadorInfo(legacyVal);
+        exportDos.setIndicadorsInfo(List.of(maxExp));
+
+        EstadisticaGraficWidgetEntity entityDos = mapper.toGraficWidgetEntity(
+                exportDos, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityDos.getIndicadorsInfo()).hasSize(2);
+        assertThat(entityDos.getIndicadorsInfo().get(0).getIndicador()).isSameAs(indVal);
+        assertThat(entityDos.getIndicadorsInfo().get(1).getIndicador()).isSameAs(indMax);
+
+        // Cas 3: ja present a indicadorsInfo -> no el duplica
+        EstadisticaGraficWidgetExport exportDup = new EstadisticaGraficWidgetExport();
+        exportDup.setIndicadorInfo(legacyVal);
+        exportDup.setIndicadorsInfo(List.of(legacyVal));
+        EstadisticaGraficWidgetEntity entityDup = mapper.toGraficWidgetEntity(
+                exportDup, 30L, indicadorRepository, dimensioRepository, dimensioValorRepository);
+        assertThat(entityDup.getIndicadorsInfo()).hasSize(1);
     }
 }

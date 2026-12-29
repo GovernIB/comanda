@@ -446,7 +446,7 @@ export const PeriodFields: React.FC = () => {
             )}
             {isPresetCountVisible && (
                 <Grid size={12}>
-                    <FormField name="presetCount" />
+                    <FormField name="presetCount" required />
                 </Grid>
             )}
 
