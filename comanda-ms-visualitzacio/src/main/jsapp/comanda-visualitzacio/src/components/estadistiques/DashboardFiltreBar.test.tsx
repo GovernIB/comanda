@@ -179,4 +179,51 @@ describe('DashboardFiltreBar', () => {
         expect(emitted.absolutDataInici).toMatch(/^\d{4}-\d{2}-01$/);
         expect(emitted.absolutDataFi).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
+
+    it('DashboardFiltreBar_periode_netejarDespresDEntradaParcialBuidaElsBuffersVisualsDeMUI', async () => {
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        renderComponent(
+            <DashboardFiltreBar
+                filtres={[periodeFiltre]}
+                value={{}}
+                onChange={onChange}
+                aplicacioId={1}
+            />
+        );
+
+        // Escrivim dígits parcials a "Fins a" quan comença buit (null) -> MUI manté seccions internes 05/07/YYYY
+        const endGroupBefore = screen.getByRole('group', { name: 'Fins a' });
+        const endMonthSpinBefore = endGroupBefore.querySelector('[aria-label="Month"]') as HTMLElement;
+        await user.click(endMonthSpinBefore);
+        await user.keyboard('0507');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(endGroupBefore.querySelector('[aria-label="Month"]')?.textContent).toBe('05');
+        expect(endGroupBefore.querySelector('[aria-label="Day"]')?.textContent).toBe('07');
+
+        // També escrivim dígits parcials (incloent un dígit d'any fora de rang) a "Període" ("Des de")
+        const startGroupBefore = screen.getByRole('group', { name: 'Període' });
+        const startMonthSpinBefore = startGroupBefore.querySelector('[aria-label="Month"]') as HTMLElement;
+        await user.click(startMonthSpinBefore);
+        await user.keyboard('06202');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(startGroupBefore.querySelector('[aria-label="Month"]')?.textContent).toBe('06');
+
+        // En clicar "Netejar", tots dos DatePicker s'han de remuntar i buidar visualment els seus buffers
+        await user.click(screen.getByRole('button', { name: 'Períodes predefinits' }));
+        await user.click(screen.getByRole('menuitem', { name: /Netejar/i }));
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ periode: undefined });
+
+        const endGroupAfter = screen.getByRole('group', { name: 'Fins a' });
+        expect(endGroupAfter.querySelector('[aria-label="Month"]')?.textContent).toBe('MM');
+        expect(endGroupAfter.querySelector('[aria-label="Day"]')?.textContent).toBe('DD');
+        expect(endGroupAfter.querySelector('[aria-label="Year"]')?.textContent).toBe('YYYY');
+
+        const startGroupAfter = screen.getByRole('group', { name: 'Període' });
+        expect(startGroupAfter.querySelector('[aria-label="Month"]')?.textContent).toBe('MM');
+        expect(startGroupAfter.querySelector('[aria-label="Day"]')?.textContent).toBe('DD');
+        expect(startGroupAfter.querySelector('[aria-label="Year"]')?.textContent).toBe('YYYY');
+    });
 });

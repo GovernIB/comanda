@@ -56,6 +56,7 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
     const [iniciValue, setIniciValue] = useState<Dayjs | null>(() => parseIsoDayjs(periode?.absolutDataInici));
     const [fiValue, setFiValue] = useState<Dayjs | null>(() => parseIsoDayjs(periode?.absolutDataFi));
+    const [resetKey, setResetKey] = useState(0);
 
     useEffect(() => {
         setIniciValue(parseIsoDayjs(periode?.absolutDataInici));
@@ -97,6 +98,7 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
         const { inici, fi } = range.compute();
         setIniciValue(inici);
         setFiValue(fi);
+        setResetKey((k) => k + 1);
         onChange({
             periodeMode: 'ABSOLUT',
             absolutTipus: 'DATE_RANGE',
@@ -109,6 +111,7 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
     const handleClearRange = () => {
         setIniciValue(null);
         setFiValue(null);
+        setResetKey((k) => k + 1);
         onChange(undefined);
         setMenuAnchor(null);
     };
@@ -116,12 +119,14 @@ const PeriodeFiltreControl = ({ filtre, periode, onChange }: PeriodeFiltreContro
     return (
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             <DatePicker
+                key={`inici-${resetKey}`}
                 label={filtre.titol || 'Des de'}
                 value={iniciValue}
                 onChange={(value, context) => handleDateChange('absolutDataInici', value, context)}
                 slotProps={{ textField: { size: 'small', sx: { width: 150 } } }}
             />
             <DatePicker
+                key={`fi-${resetKey}`}
                 label="Fins a"
                 value={fiValue}
                 onChange={(value, context) => handleDateChange('absolutDataFi', value, context)}
