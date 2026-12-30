@@ -1,6 +1,6 @@
 databaseChangeLog:
   - changeSet:
-      id: con-change-0.1.4-002-1
+      id: con-change-0.1.5-001-1
       author: limit
       comment: Afegir taula per a grups d'aplicacions
       changes:
@@ -51,7 +51,7 @@ databaseChangeLog:
                   name: v
                   type: BIGINT
   - changeSet:
-      id: con-change-0.1.4-002-2
+      id: con-change-0.1.5-001-2
       author: limit
       comment: Afegir relació de grup a aplicació
       changes:
