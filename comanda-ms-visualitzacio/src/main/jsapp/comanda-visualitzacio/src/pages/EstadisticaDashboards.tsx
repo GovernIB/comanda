@@ -100,14 +100,23 @@ const useCloneDashboardAction = (refresh?: () => void) => {
 }
 
 const DashboardImportFormContent: React.FC = () => {
+    const { t } = useTranslation();
     const [isAnalyzing, setIsAnalyzing] = React.useState(false);
     const { apiRef, data, fields, dataDispatchAction } = useFormContext();
+    const { isReady: entornIsReady, find: entornFind } = useResourceApiService('entorn');
 
     const handleFileChange = (fileValue: any) => {
         if (!fileValue) {
             setIsAnalyzing(false);
             apiRef.current?.setFieldValue('conflicts', undefined);
         } else {
+            setIsAnalyzing(true);
+            apiRef.current?.setFieldValue('conflicts', undefined);
+        }
+    };
+
+    const handleEntornDestiChange = () => {
+        if (data?.file) {
             setIsAnalyzing(true);
             apiRef.current?.setFieldValue('conflicts', undefined);
         }
@@ -134,6 +143,19 @@ const DashboardImportFormContent: React.FC = () => {
             <Grid size={12}>
                 <FormField name="file" type={"file"} onChange={handleFileChange} />
             </Grid>
+            {entornIsReady && (
+                <Grid size={12}>
+                    <FormField
+                        name="entornDesti"
+                        label={t($ => $.page.dashboards.action.import.entornDesti)}
+                        onChange={handleEntornDestiChange}
+                        optionsRequest={(quickFilter: string) => findOptions(entornFind, 'nom', quickFilter, '')}
+                        // S'aplica disabled manualment per a evitar race-condition causada per seleccionar 'entornDesti' abans de que retorni l'onChange
+                        // del camp 'file'. Actualment /lib no permet més control sobre els events onChange per a implementar-ho d'altre manera.
+                        disabled={!data?.file || isAnalyzing}
+                    />
+                </Grid>
+            )}
             <Grid size={12}>
                 <ImportConflictsForm isAnalyzing={isAnalyzing} onReanalyze={handleReanalyze} />
             </Grid>

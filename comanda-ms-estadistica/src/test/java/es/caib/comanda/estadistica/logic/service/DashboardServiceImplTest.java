@@ -25,6 +25,7 @@ import es.caib.comanda.estadistica.logic.intf.model.dashboard.PosicioSubtitol;
 import es.caib.comanda.estadistica.logic.intf.model.export.DashboardExport;
 import es.caib.comanda.estadistica.logic.intf.model.paleta.PaletteGroupType;
 import es.caib.comanda.estadistica.logic.intf.model.paleta.WidgetStyleScope;
+import es.caib.comanda.estadistica.logic.intf.model.widget.EntornResource;
 import es.caib.comanda.estadistica.logic.intf.model.widget.WidgetTipus;
 import es.caib.comanda.estadistica.logic.mapper.DashboardClonerMapper;
 import es.caib.comanda.estadistica.logic.mapper.DashboardExportMapper;
@@ -49,6 +50,7 @@ import es.caib.comanda.ms.logic.intf.exception.ReportGenerationException;
 import es.caib.comanda.ms.logic.intf.model.DownloadableFile;
 import es.caib.comanda.ms.logic.intf.model.FileReference;
 import es.caib.comanda.ms.logic.intf.model.ReportFileType;
+import es.caib.comanda.ms.logic.intf.model.ResourceReference;
 import es.caib.comanda.ms.logic.intf.util.I18nUtil;
 import es.caib.comanda.ms.logic.service.BaseReadonlyResourceService.ReportGenerator;
 import org.springframework.context.ApplicationContext;
@@ -1794,6 +1796,176 @@ class DashboardServiceImplTest {
         ReflectionTestUtils.invokeMethod(dashboardService, "beforeDelete", dashboard, Collections.emptyMap());
 
         verify(dashboardPermisosHelper).checkCanDeleteDashboard(eq(10L), eq(20L), any());
+    }
+
+    // ========================================================================
+    // TESTOS PER A entornDesti A LA IMPORTACIÓ DE DASHBOARDS
+    // ========================================================================
+
+    @Test
+    @DisplayName("DashboardImport: onChange en entornDesti amb fitxer existent aplica override i comprova conflictes")
+    void dashboardImport_onChange_entornDestiAmbFitxerExistent_aplicaOverrideIComprovaConflictes() throws Exception {
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+        ObjectMapper realMapper = new ObjectMapper();
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", realMapper);
+
+        String json = "[{\"titol\":\"Tauler 1\",\"entornCodi\":\"DEV\",\"appCodi\":\"APP1\"}]";
+        FileReference fileRef = new FileReference();
+        ReflectionTestUtils.setField(fileRef, "content", json.getBytes(StandardCharsets.UTF_8));
+
+        DashboardServiceImpl.DashboardImportParams previous = new DashboardServiceImpl.DashboardImportParams();
+        previous.setFile(fileRef);
+
+        Entorn entornPro = new Entorn(20L, "PRO", "Producció");
+        when(estadisticaClientHelper.entornById(20L)).thenReturn(entornPro);
+
+        ResourceReference<EntornResource, Long> entornDesti = ResourceReference.toResourceReference(20L, "Producció");
+        DashboardServiceImpl.DashboardImportParams target = new DashboardServiceImpl.DashboardImportParams();
+
+        executor.onChange(null, previous, DashboardServiceImpl.DashboardImportParams.Fields.entornDesti, entornDesti, new HashMap<>(), new String[]{}, target);
+
+        verify(dashboardImportHelper).applyEntornOverride(anyList(), eq("PRO"));
+        verify(dashboardImportHelper).checkDashboardConflicts(anyList(), anyList());
+        assertThat(target.getConflicts()).isNotNull();
+
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", objectMapper);
+    }
+
+    @Test
+    @DisplayName("DashboardImport: onChange en file quan entornDesti ja està seleccionat aplica override")
+    void dashboardImport_onChange_fileAmbEntornDestiSeleccionat_aplicaOverride() throws Exception {
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+        ObjectMapper realMapper = new ObjectMapper();
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", realMapper);
+
+        String json = "[{\"titol\":\"Tauler 1\",\"entornCodi\":\"DEV\",\"appCodi\":\"APP1\"}]";
+        FileReference fileRef = new FileReference();
+        ReflectionTestUtils.setField(fileRef, "content", json.getBytes(StandardCharsets.UTF_8));
+
+        DashboardServiceImpl.DashboardImportParams previous = new DashboardServiceImpl.DashboardImportParams();
+        previous.setEntornDesti(ResourceReference.toResourceReference(20L, "Producció"));
+
+        Entorn entornPro = new Entorn(20L, "PRO", "Producció");
+        when(estadisticaClientHelper.entornById(20L)).thenReturn(entornPro);
+
+        DashboardServiceImpl.DashboardImportParams target = new DashboardServiceImpl.DashboardImportParams();
+        executor.onChange(null, previous, DashboardServiceImpl.DashboardImportParams.Fields.file, fileRef, new HashMap<>(), new String[]{}, target);
+
+        verify(dashboardImportHelper).applyEntornOverride(anyList(), eq("PRO"));
+        verify(dashboardImportHelper).checkDashboardConflicts(anyList(), anyList());
+
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", objectMapper);
+    }
+
+    @Test
+    @DisplayName("DashboardImport: onChange en entornDesti sense fitxer no comprova conflictes ni inicialitza conflicts")
+    void dashboardImport_onChange_entornDestiSenseFitxer_noFaRes() throws Exception {
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+
+        DashboardServiceImpl.DashboardImportParams previous = new DashboardServiceImpl.DashboardImportParams();
+        ResourceReference<EntornResource, Long> entornDesti = ResourceReference.toResourceReference(20L, "Producció");
+        DashboardServiceImpl.DashboardImportParams target = new DashboardServiceImpl.DashboardImportParams();
+
+        executor.onChange(null, previous, DashboardServiceImpl.DashboardImportParams.Fields.entornDesti, entornDesti, new HashMap<>(), new String[]{}, target);
+
+        assertThat(target.getConflicts()).isNull();
+        verify(dashboardImportHelper, never()).applyEntornOverride(anyList(), anyString());
+        verify(dashboardImportHelper, never()).checkDashboardConflicts(anyList(), anyList());
+    }
+
+    @Test
+    @DisplayName("DashboardImport: onChange en entornDesti inexistent afegeix conflicte bloquejant")
+    void dashboardImport_onChange_entornDestiInexistent_afegeixConflicteBloquejant() throws Exception {
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+        ObjectMapper realMapper = new ObjectMapper();
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", realMapper);
+
+        String json = "[{\"titol\":\"Tauler 1\",\"entornCodi\":\"DEV\",\"appCodi\":\"APP1\"}]";
+        FileReference fileRef = new FileReference();
+        ReflectionTestUtils.setField(fileRef, "content", json.getBytes(StandardCharsets.UTF_8));
+
+        DashboardServiceImpl.DashboardImportParams previous = new DashboardServiceImpl.DashboardImportParams();
+        previous.setFile(fileRef);
+
+        when(estadisticaClientHelper.entornById(999L)).thenReturn(null);
+
+        ResourceReference<EntornResource, Long> entornDesti = ResourceReference.toResourceReference(999L, "Inexistent");
+        DashboardServiceImpl.DashboardImportParams target = new DashboardServiceImpl.DashboardImportParams();
+
+        executor.onChange(null, previous, DashboardServiceImpl.DashboardImportParams.Fields.entornDesti, entornDesti, new HashMap<>(), new String[]{}, target);
+
+        assertThat(target.getConflicts()).hasSize(1);
+        assertThat(target.getConflicts().get(0).isBloquejant()).isTrue();
+        assertThat(target.getConflicts().get(0).getTipo()).isEqualTo("EntornExport");
+        verify(dashboardImportHelper, never()).checkDashboardConflicts(anyList(), anyList());
+
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", objectMapper);
+    }
+
+    @Test
+    @DisplayName("DashboardImport: exec amb entornDesti aplica override i comprova permisos contra l'entorn destí")
+    void dashboardImport_exec_ambEntornDesti_aplicaOverrideIComprovaPermisosDesti() throws Exception {
+        when(authenticationHelper.isCurrentUserInRole(BaseConfig.ROLE_ADMIN)).thenReturn(true);
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+        ObjectMapper realMapper = new ObjectMapper();
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", realMapper);
+
+        String json = "[{\"titol\":\"Tauler 1\",\"entornCodi\":\"DEV\",\"appCodi\":\"APP1\"}]";
+        FileReference fileRef = new FileReference();
+        ReflectionTestUtils.setField(fileRef, "content", json.getBytes(StandardCharsets.UTF_8));
+
+        Entorn entornPro = new Entorn(20L, "PRO", "Producció");
+        when(estadisticaClientHelper.entornById(20L)).thenReturn(entornPro);
+        when(estadisticaClientHelper.entornByCodi("PRO")).thenReturn(entornPro);
+        App app = new App();
+        ReflectionTestUtils.setField(app, "id", 1L);
+        when(estadisticaClientHelper.appFindByCodi("APP1")).thenReturn(app);
+
+        doAnswer(invocation -> {
+            List<DashboardExport> list = invocation.getArgument(0);
+            String targetCodi = invocation.getArgument(1);
+            list.forEach(d -> d.setEntornCodi(targetCodi));
+            return null;
+        }).when(dashboardImportHelper).applyEntornOverride(anyList(), eq("PRO"));
+
+        DashboardServiceImpl.DashboardImportParams params = new DashboardServiceImpl.DashboardImportParams();
+        params.setFile(fileRef);
+        params.setEntornDesti(ResourceReference.toResourceReference(20L, "Producció"));
+
+        DashboardServiceImpl.DashboardImportResult result = executor.exec(Dashboard.DASHBOARD_IMPORT, new DashboardEntity(), params);
+
+        assertThat(result).isNotNull();
+        verify(dashboardImportHelper).applyEntornOverride(anyList(), eq("PRO"));
+        verify(estadisticaClientHelper).entornByCodi("PRO");
+        verify(estadisticaClientHelper, never()).entornByCodi("DEV");
+        verify(dashboardImportHelper).importDashboardFromExport(anyList(), anyList());
+
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", objectMapper);
+    }
+
+    @Test
+    @DisplayName("DashboardImport: exec amb entornDesti inexistent llança ActionExecutionException")
+    void dashboardImport_exec_ambEntornDestiInexistent_llancaActionExecutionException() throws Exception {
+        when(authenticationHelper.isCurrentUserInRole(BaseConfig.ROLE_ADMIN)).thenReturn(true);
+        DashboardServiceImpl.DashboardImportActionExecutor executor = createDashboardImportActionExecutor();
+        ObjectMapper realMapper = new ObjectMapper();
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", realMapper);
+
+        String json = "[{\"titol\":\"Tauler 1\",\"entornCodi\":\"DEV\",\"appCodi\":\"APP1\"}]";
+        FileReference fileRef = new FileReference();
+        ReflectionTestUtils.setField(fileRef, "content", json.getBytes(StandardCharsets.UTF_8));
+
+        when(estadisticaClientHelper.entornById(999L)).thenReturn(null);
+
+        DashboardServiceImpl.DashboardImportParams params = new DashboardServiceImpl.DashboardImportParams();
+        params.setFile(fileRef);
+        params.setEntornDesti(ResourceReference.toResourceReference(999L, "Inexistent"));
+
+        assertThatThrownBy(() -> executor.exec(Dashboard.DASHBOARD_IMPORT, new DashboardEntity(), params))
+                .isInstanceOf(ActionExecutionException.class);
+        verify(dashboardImportHelper, never()).importDashboardFromExport(anyList(), anyList());
+
+        ReflectionTestUtils.setField(dashboardService, "objectMapper", objectMapper);
     }
 
 }

@@ -15,6 +15,7 @@ import es.caib.comanda.estadistica.logic.intf.model.enumerats.OverwriteEnum;
 import es.caib.comanda.estadistica.logic.intf.model.export.DashboardExport;
 import es.caib.comanda.estadistica.logic.intf.model.paleta.PaletteGroupType;
 import es.caib.comanda.estadistica.logic.intf.model.paleta.WidgetStyleScope;
+import es.caib.comanda.estadistica.logic.intf.model.widget.EntornResource;
 import es.caib.comanda.estadistica.logic.intf.model.widget.WidgetTipus;
 import es.caib.comanda.estadistica.logic.intf.service.DashboardService;
 import es.caib.comanda.estadistica.logic.intf.validation.ValidConflict;
@@ -32,6 +33,7 @@ import es.caib.comanda.ms.logic.intf.exception.*;
 import es.caib.comanda.ms.logic.intf.model.DownloadableFile;
 import es.caib.comanda.ms.logic.intf.model.FileReference;
 import es.caib.comanda.ms.logic.intf.model.ReportFileType;
+import es.caib.comanda.ms.logic.intf.model.ResourceReference;
 import es.caib.comanda.ms.logic.intf.util.I18nUtil;
 import es.caib.comanda.ms.logic.service.BaseMutableResourceService;
 import org.springframework.security.access.AccessDeniedException;
@@ -464,6 +466,8 @@ public class DashboardServiceImpl extends BaseMutableResourceService<Dashboard, 
     public static class DashboardImportParams implements Serializable {
         @NotNull @ResourceField(onChangeActive = true)
         private FileReference file;
+        @ResourceField(onChangeActive = true)
+        private ResourceReference<EntornResource, Long> entornDesti;
         @Valid
         private List<Conflict> conflicts;
 
@@ -535,6 +539,19 @@ public class DashboardServiceImpl extends BaseMutableResourceService<Dashboard, 
             throw new IllegalArgumentException("Format JSON no reconegut");
         }
 
+        private String resolveTargetEntornCodi(ResourceReference<EntornResource, Long> entornDesti) {
+            if (entornDesti == null || entornDesti.getId() == null) {
+                return null;
+            }
+            var entorn = estadisticaClientHelper.entornById(entornDesti.getId());
+            if (entorn == null || entorn.getCodi() == null || entorn.getCodi().isBlank()) {
+                throw new IllegalArgumentException(
+                        I18nUtil.getInstance().getI18nMessage(
+                                "es.caib.comanda.estadistica.logic.service.DashboardServiceImpl.error.entornDestiNoTrobat"));
+            }
+            return entorn.getCodi();
+        }
+
         @Override
         public DashboardImportResult exec(String code, DashboardEntity entity, DashboardImportParams params) {
             try {
@@ -543,6 +560,11 @@ public class DashboardServiceImpl extends BaseMutableResourceService<Dashboard, 
 
                 String jsonString = new String(params.getFile().getContent(), StandardCharsets.UTF_8);
                 List<DashboardExport> dashboards = parseDashboardsJson(jsonString);
+
+                String targetEntornCodi = resolveTargetEntornCodi(params.getEntornDesti());
+                if (targetEntornCodi != null) {
+                    dashboardImportHelper.applyEntornOverride(dashboards, targetEntornCodi);
+                }
 
                 dashboardImportHelper.validateDashboardExport(dashboards);
 
@@ -598,14 +620,25 @@ public class DashboardServiceImpl extends BaseMutableResourceService<Dashboard, 
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         public void onChange(Serializable id, DashboardImportParams previous, String fieldName, Object fieldValue, Map<String, AnswerRequiredException.AnswerValue> answers, String[] previousFieldNames, DashboardImportParams target) {
-            if (DashboardImportParams.Fields.file.equals(fieldName)) {
+            boolean isFileChange = DashboardImportParams.Fields.file.equals(fieldName);
+            boolean isEntornDestiChange = DashboardImportParams.Fields.entornDesti.equals(fieldName);
+            if (isFileChange || isEntornDestiChange) {
                 dashboardPermisosHelper.checkHasCreationPermission(
                         I18nUtil.getInstance().getI18nMessage("es.caib.comanda.estadistica.logic.service.DashboardServiceImpl.permisos.importarSenseCreacio"));
 
-                FileReference file = (FileReference) fieldValue;
+                FileReference file = isFileChange
+                        ? (FileReference) fieldValue
+                        : (previous != null ? previous.getFile() : null);
+                ResourceReference<EntornResource, Long> entornDesti = isEntornDestiChange
+                        ? (ResourceReference<EntornResource, Long>) fieldValue
+                        : (previous != null ? previous.getEntornDesti() : null);
+
                 if (file == null || file.getContent() == null) {
-                    target.setConflicts(new ArrayList<>());
+                    if (isFileChange) {
+                        target.setConflicts(new ArrayList<>());
+                    }
                     return;
                 }
                 try {
@@ -614,6 +647,20 @@ public class DashboardServiceImpl extends BaseMutableResourceService<Dashboard, 
 
                     List<Conflict> dashboardConflicts = new ArrayList<>();
                     if (dashboards != null && !dashboards.isEmpty()) {
+                        if (entornDesti != null && entornDesti.getId() != null) {
+                            var entorn = estadisticaClientHelper.entornById(entornDesti.getId());
+                            if (entorn == null || entorn.getCodi() == null || entorn.getCodi().isBlank()) {
+                                Conflict blocking = new Conflict(String.valueOf(entornDesti.getId()), "EntornExport");
+                                blocking.setCodi(String.valueOf(entornDesti.getId()));
+                                blocking.setBloquejant(true);
+                                blocking.setMissatgeError(I18nUtil.getInstance().getI18nMessage(
+                                        "es.caib.comanda.estadistica.logic.service.DashboardServiceImpl.error.entornDestiNoTrobat"));
+                                dashboardConflicts.add(blocking);
+                                target.setConflicts(dashboardConflicts);
+                                return;
+                            }
+                            dashboardImportHelper.applyEntornOverride(dashboards, entorn.getCodi());
+                        }
                         dashboardImportHelper.checkDashboardConflicts(dashboards, dashboardConflicts);
                     }
 

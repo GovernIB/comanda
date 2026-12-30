@@ -38,6 +38,10 @@ public class BaseConfig {
 	public static final String PROP_FILES = PROPERTY_PREFIX + "fitxers";
 	public static final String PROP_DEFAULT_AUDITOR = PROPERTY_PREFIX + "default.auditor";
 	public static final String PROP_HTTP_HEADER_ANSWERS = PROPERTY_PREFIX + "http.header.answers";
+	public static final String PROP_HTTP_CONNECT_TIMEOUT_SECONDS = PROPERTY_PREFIX + "http.connect.timeout.seconds";
+	public static final String PROP_HTTP_READ_TIMEOUT_SHORT_SECONDS = PROPERTY_PREFIX + "http.read.timeout.short.seconds";
+	public static final String PROP_HTTP_READ_TIMEOUT_MEDIUM_SECONDS = PROPERTY_PREFIX + "http.read.timeout.medium.seconds";
+	public static final String PROP_HTTP_READ_TIMEOUT_LONG_SECONDS = PROPERTY_PREFIX + "http.read.timeout.long.seconds";
 	public static final String PROP_PERSIST_CONTAINER_TRANSACTIONS_DISABLED = PROPERTY_PREFIX + "persist.container-transactions-disabled";
 	public static final String PROP_PERSIST_TRANSACTION_MANAGER_ENABLED = PROPERTY_PREFIX + "persist.transaction-manager.enabled";
 	public static final String PROP_SCHEDULER_LEADER = PROPERTY_PREFIX + "scheduler.leader";
@@ -126,6 +130,7 @@ public class BaseConfig {
     public static final String PROP_MONITOR_BUIDAT_ACTIU = PROP_MONITOR_PREFIX + "buidat.actiu";
     public static final String PROP_MONITOR_BUIDAT_RETENCIO_DIES = PROP_MONITOR_PREFIX + "buidat.retencio.dies";
     public static final String PROP_MONITOR_BUIDAT_PERIODE_MINUTS = PROP_MONITOR_PREFIX + "buidat.periode.minuts";
+    public static final String PROP_MONITOR_RENDIMENT_ACTIU = PROP_MONITOR_PREFIX + "rendiment.actiu";
 
     // Propietats de DIR3
     public static final String PROP_DIR3_PREFIX = PROPERTY_PREFIX + "plugin.unitats.organitzatives.dir3.";

@@ -41,6 +41,9 @@ export const supportsOverwrite = (tipo?: string) => {
 
 export const groupConflicts = (conflicts: Conflicte[], t: TFunction): ConflictGroupMeta[] => {
     const knownTypes = [
+        { tipo: 'EntornExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.entorn), icon: 'layers' },
+        { tipo: 'AppExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.aplicacio), icon: 'apps' },
+        { tipo: 'EntornAppExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.entornApp), icon: 'dns' },
         { tipo: 'DashboardExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.dashboard), icon: 'dashboard' },
         { tipo: 'EstadisticaWidgetExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.widget), icon: 'widgets' },
         { tipo: 'IndicadorExport', getLabel: () => t($ => $.page.dashboards.action.import.groups.indicador), icon: 'calculate' },
